@@ -2313,6 +2313,67 @@ async function canvasPdf(c) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
+/* ---------- 原生 App 式滚动：每页顶栏固定，滑动后变不透明 ---------- */
+document.querySelectorAll('.scr').forEach(scr => {
+  const nav = scr.querySelector('header.nav, header.gnav'); if (!nav || nav.closest('.sheet')) return;
+  const pos = getComputedStyle(nav).position;
+  if (pos === 'static' || pos === 'relative') {  // 原来占位的顶栏，留一个同高的空位
+    const pad = document.createElement('div'); pad.className = 'pinpad'; pad.style.height = `calc(var(--st) + ${nav.offsetHeight}px)`;
+    nav.before(pad);
+  }
+  nav.classList.add('pin');
+  if (nav.parentElement !== scr) scr.prepend(nav);  // 挪到页面最外层，下拉时不跟内容一起移动
+  const photo = scr.querySelector(':scope > .hero, :scope > .cover, :scope > .ghero');
+  const at = () => photo ? Math.max(4, photo.offsetHeight - nav.getBoundingClientRect().bottom + scr.getBoundingClientRect().top) : 4;
+  const upd = () => scr.classList.toggle('solid', scr.scrollTop > at());
+  scr.addEventListener('scroll', upd, { passive: true }); upd();
+});
+
+/* ---------- 下拉刷新（中间内容区下拉，顶栏不动，iOS 系统样式菊花） ---------- */
+(() => {
+  const ptr = document.createElement('div'); ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true');
+  ptr.innerHTML = Array.from({ length: 8 }, (_, i) => `<i style="transform:rotate(${i * 45}deg)"></i>`).join('');
+  $('app').append(ptr);
+  const ticks = [...ptr.children], TRIG = 64, HOLD = 52;
+  let scr = null, y0 = 0, pull = 0, busy = false, parts = [];
+  const movers = s => [...s.children].filter(el => !el.classList.contains('pin') && getComputedStyle(el).position !== 'fixed');
+  function paint(d) {
+    parts.forEach(el => el.style.transform = d ? `translateY(${d}px)` : '');
+    const k = Math.min(1, d / TRIG);
+    ptr.style.opacity = d > 4 ? 1 : 0; ptr.style.marginTop = `${Math.max(6, d / 2 - 14)}px`;
+    ticks.forEach((t, i) => t.style.opacity = busy ? (0.25 + 0.75 * ((i + 1) / 8)) : (k * 8 > i ? 0.25 + 0.75 * ((i + 1) / 8) : 0));
+  }
+  function refresh(id) {
+    if (id === 's-home') { UORDER = null; drawHome(); drawWx(); $('homeCards').scrollLeft = 0; }
+    else if (id === 's-list') drawList();
+    else render(id);
+  }
+  document.addEventListener('touchstart', e => {
+    if (busy || e.touches.length > 1) return;
+    const s = e.target.closest('.scr.on'); if (!s || e.target.closest('.pin, .sheet, .cards, .chips, .fchips, .days, input, textarea')) return;
+    if (s.scrollTop > 0) return;
+    scr = s; y0 = e.touches[0].clientY; pull = 0; parts = movers(s);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!scr || busy) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || scr.scrollTop > 0) { if (pull) { pull = 0; paint(0); } return; }
+    e.preventDefault();
+    pull = dy < TRIG ? dy * 0.6 : TRIG * 0.6 + (dy - TRIG) * 0.3;
+    scr.classList.add('pulling'); paint(pull);
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (!scr || busy) return;
+    const s = scr; scr = null; s.classList.remove('pulling'); s.classList.add('ptrback');
+    if (pull < TRIG * 0.6) { pull = 0; paint(0); ptr.style.opacity = 0; setTimeout(() => s.classList.remove('ptrback'), 320); return; }
+    busy = true; pull = HOLD; paint(HOLD); ptr.classList.add('spin');
+    setTimeout(() => {
+      refresh(s.id); busy = false; ptr.classList.remove('spin'); paint(0); ptr.style.opacity = 0;
+      setTimeout(() => s.classList.remove('ptrback'), 320);
+    }, 900);
+  });
+})();
+
 /* ---------- 启动 ---------- */
 drawLoc();
 render('s-home');

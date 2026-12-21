@@ -1201,3 +1201,20 @@ img{display:block}
 .ablist button{grid-template-rows:22px 20px;row-gap:10px;align-content:start}
 .ablist small{margin-top:0}
 .bigbtn.busy{opacity:.62;cursor:progress}
+
+/* ---------- 原生 App 式滚动：顶栏、底栏固定，只有中间内容滑动 ---------- */
+html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+.scr{overscroll-behavior-y:contain}
+.pin{position:fixed!important;left:0;right:0;top:var(--st)!important;max-width:430px;margin:0 auto!important;height:44px;z-index:5;transition:background-color .18s,box-shadow .18s}
+.pin::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--st);background:inherit;pointer-events:none}
+.scr.solid .pin,.scr.pulling .pin,.scr.ptrback .pin{background:#fff;box-shadow:0 1px 0 var(--line)}
+.scr.solid .pin .cbtn,.scr.pulling .pin .cbtn,.scr.ptrback .pin .cbtn{background:var(--subtle)}
+#s-home.solid .pin .loc,#s-home.solid .pin .weather{color:var(--ink)}
+.pinpad{flex:none}
+/* 下拉刷新：iOS 系统样式的菊花 */
+.ptr{position:absolute;left:50%;top:calc(var(--st) + 44px);width:28px;height:28px;margin:14px 0 0 -14px;z-index:4;pointer-events:none;opacity:0}
+.ptr i{position:absolute;left:12.5px;top:0;width:3px;height:8px;border-radius:2px;background:#8E8E93;transform-origin:1.5px 14px;opacity:0}
+.ptr.spin{animation:ptrspin .8s steps(8) infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+.pulling>:not(.pin):not(.pinfix){transition:none}
+.ptrback>:not(.pin):not(.pinfix){transition:transform .3s cubic-bezier(.2,.8,.2,1)}
