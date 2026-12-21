@@ -3,5 +3,5 @@
  *        不填就只有「claude.ai 里打开」和「自己填 key」两种方式。
  */
 window.SHITU_CONFIG = {
-  proxy: ''
+  proxy: 'https://shitu-proxy.1895492you.workers.dev'
 };
