@@ -1,0 +1,247 @@
+/* 拾途 · 推荐后台
+ * 数据：清单 + 照片（dataURL）存在本机 IndexedDB（recs-db.js），App 同一浏览器里优先读它。
+ * 发布：① GitHub Contents API 直接提交 recs/recs.js 和新照片；② 导出 recs.zip 手动替换。
+ */
+(() => {
+const DB = window.SHITU_RECDB, $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TAGS = ['周末两天', '雨天', '看日落', '市集'];
+let list = [], from = 'file', removed = [], edit = null, photo = null, tags = [];
+let toastT;
+function toast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+/* ---------- 本机读写 ---------- */
+async function load() {
+  const c = await DB.current(); list = c.list; from = c.from;
+  removed = (await DB.get('removed')) || [];
+  draw();
+}
+async function save() {
+  try { await DB.set('list', list); await DB.set('removed', removed); from = 'local'; draw(); return true; }
+  catch (e) { toast('存不进本机：' + (e.message || e) + '。可能是浏览器无痕模式或空间满了', 4200); return false; }
+}
+
+/* ---------- 表单 ---------- */
+$('fTags').innerHTML = TAGS.map(t => `<button type="button" data-t="${t}" aria-pressed="false">${t}</button>`).join('');
+$('fTags').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  const t = b.dataset.t; tags = tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t];
+  b.setAttribute('aria-pressed', tags.includes(t));
+});
+function setPhoto(src) {
+  photo = src;
+  $('drop').querySelector('img')?.remove();
+  if (src) { const im = new Image(); im.src = src; im.alt = ''; $('drop').append(im); }
+}
+function resetForm() {
+  edit = null; setPhoto(null); tags = [];
+  $('fName').value = $('fCity').value = $('fNote').value = '';
+  $('fTags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+  $('fTitle').textContent = '加一条推荐'; $('fSave').textContent = '保存到本机'; $('fCancel').hidden = true;
+  draw();
+}
+function startEdit(id) {
+  const e = list.find(x => x.id === id); if (!e) return;
+  edit = id; setPhoto(e.photo); tags = [...(e.tags || [])];
+  $('fName').value = e.name || ''; $('fCity').value = e.city || ''; $('fNote').value = e.note || '';
+  $('fTags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', tags.includes(b.dataset.t)));
+  $('fTitle').textContent = '修改「' + e.name + '」'; $('fSave').textContent = '保存修改'; $('fCancel').hidden = false;
+  draw(); scrollTo({ top: 0, behavior: 'smooth' });
+}
+// 照片缩到长边 1600、转 JPEG，避免手机原图太大
+function readImage(file) {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.85));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('读不了这张图。iPhone 的 HEIC 请先转成 JPG，或用 Safari 打开后台')); };
+    im.src = url;
+  });
+}
+async function pick(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type) && !/\.(heic|heif)$/i.test(file.name)) return toast('请选图片文件');
+  try { setPhoto(await readImage(file)); } catch (e) { toast(e.message, 4000); }
+}
+const drop = $('drop');
+drop.addEventListener('click', () => $('file').click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+$('file').addEventListener('change', e => { pick(e.target.files[0]); e.target.value = ''; });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); });
+
+$('fSave').addEventListener('click', async () => {
+  const name = $('fName').value.trim();
+  if (!photo) return toast('先选一张照片');
+  if (!name) { $('fName').focus(); return toast('填一下地点名称'); }
+  const base = { name, city: $('fCity').value.trim(), note: $('fNote').value.trim(), tags: [...tags] };
+  if (edit) {
+    const e = list.find(x => x.id === edit);
+    if (photo !== e.photo) { if (e.file && !e.pending) removed.push(e.file); Object.assign(e, { photo, file: `recs/photos/${e.id}-${Date.now().toString(36)}.jpg`, pending: true }); }
+    Object.assign(e, base);
+  } else {
+    const id = newId();
+    list.unshift({ id, ...base, photo, file: `recs/photos/${id}.jpg`, pending: true });
+  }
+  const was = edit;
+  if (await save()) { toast(was ? '已保存修改' : `已加上「${name}」，App 首页能看到了`); resetForm(); }
+});
+$('fCancel').addEventListener('click', resetForm);
+
+/* ---------- 列表 ---------- */
+let armed = null, armT;
+function arm(btn, key, label) {
+  if (armed === key) { armed = null; return true; }
+  armed = key; btn.textContent = label; clearTimeout(armT);
+  armT = setTimeout(() => { armed = null; draw(); }, 3000);
+  return false;
+}
+function draw() {
+  $('srcTag').className = 'src' + (from === 'local' ? ' local' : '');
+  $('srcTag').textContent = from === 'local' ? '正在用本机草稿' : '正在用 recs/recs.js';
+  $('cnt').textContent = `${list.length} 条 · 首页每次随机挑最多 8 条`;
+  $('list').innerHTML = list.map((e, i) => `<div class="it${edit === e.id ? ' edit' : ''}">
+    <img src="${esc(e.photo)}" alt="">
+    <div><b>${esc(e.name)}${e.pending ? '<span class="bd">照片未发布</span>' : ''}</b>
+      <small>${esc([e.city, (e.tags || []).join('、')].filter(Boolean).join(' · ') || '只在「全部」里')}</small>
+      ${e.note ? `<small>${esc(e.note)}</small>` : ''}</div>
+    <div class="ops"><button data-up="${i}" aria-label="上移" ${i ? '' : 'disabled'}>↑</button><button data-ed="${e.id}">修改</button><button data-del="${e.id}">删除</button></div>
+  </div>`).join('') || '<p class="empty">还没有推荐。上面加一条，首页就会显示；一条都没有时首页用内置示例。</p>';
+}
+$('list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.ed) return startEdit(b.dataset.ed);
+  if (b.dataset.up) { const i = +b.dataset.up; [list[i - 1], list[i]] = [list[i], list[i - 1]]; await save(); return; }
+  if (b.dataset.del) {
+    const e = list.find(x => x.id === b.dataset.del);
+    if (!arm(b, 'del' + e.id, '再点删除')) return;
+    list = list.filter(x => x !== e); if (e.file && !e.pending) removed.push(e.file);
+    if (edit === e.id) resetForm();
+    if (await save()) toast(`已删除「${e.name}」`);
+  }
+});
+
+/* ---------- 生成 recs.js ---------- */
+function recsJs() {
+  const rows = list.map(e => '  ' + JSON.stringify({ id: e.id, name: e.name, photo: e.file || e.photo, city: e.city || '', note: e.note || '', tags: e.tags || [] }));
+  return `/* 拾途推荐 · 数据清单（由推荐后台 admin.html 生成，${new Date().toLocaleString('zh-CN', { hour12: false })}）
+ * 首页「拾途推荐」从这里随机挑卡片；点开后拾途按地点名称调 Claude 生成详情。
+ * 也可以手动改：照片放进 recs/photos/，再加一行 { id, name, photo, city, note, tags }。
+ * tags 可选：周末两天 / 雨天 / 看日落 / 市集
+ */
+window.SHITU_RECS = [
+${rows.join(',\n')}
+];
+`;
+}
+const b64utf8 = s => { const b = new TextEncoder().encode(s); let t = ''; for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(t); };
+async function photoBytes(e) {
+  if (e.photo.startsWith('data:')) { const bin = atob(e.photo.split(',')[1]); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  const r = await fetch(e.photo); if (!r.ok) throw new Error('读不到 ' + e.photo); return new Uint8Array(await r.arrayBuffer());
+}
+
+/* ---------- ② 导出 ---------- */
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+// 不压缩的 zip（照片本来就是 JPEG）
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(h.buffer, name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cen.push(c.buffer, name);
+    off += 30 + name.length + data.length;
+  }
+  const csize = cen.reduce((s, p) => s + (p.byteLength ?? p.length), 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, e.buffer], { type: 'application/zip' });
+}
+$('xJs').addEventListener('click', () => {
+  if (list.some(e => e.pending)) toast('有照片还没发布，记得把照片也放进 recs/photos/（用「下载 recs.zip」更省事）', 4200);
+  download(new Blob([recsJs()], { type: 'text/javascript' }), 'recs.js');
+});
+$('xZip').addEventListener('click', async () => {
+  const b = $('xZip'); b.disabled = true; b.textContent = '正在打包…';
+  try {
+    const files = [{ name: 'recs/recs.js', data: new TextEncoder().encode(recsJs()) }];
+    for (const e of list) files.push({ name: e.file || e.photo, data: await photoBytes(e) });
+    download(zip(files), 'recs.zip'); toast(`已打包 ${list.length} 条推荐和照片`);
+  } catch (err) { toast('打包失败：' + (err.message || err), 4000); }
+  b.disabled = false; b.textContent = '下载 recs.zip';
+});
+
+/* ---------- ③ 恢复 ---------- */
+$('xReset').addEventListener('click', async ev => {
+  if (from !== 'local') return toast('现在用的就是线上版本');
+  if (!arm(ev.currentTarget, 'reset', '再点一次，确认丢弃')) return;
+  await DB.del('list'); await DB.del('removed');
+  resetForm(); await load(); toast('已恢复为 recs/recs.js 的版本');
+  $('xReset').textContent = '恢复为线上版本';
+});
+
+/* ---------- ① GitHub ---------- */
+const GKEY = 'shitu-admin-gh';
+const gh = (() => { try { return JSON.parse(localStorage.getItem(GKEY)) || {}; } catch { return {}; } })();
+$('gRepo').value = gh.repo || ''; $('gBranch').value = gh.branch || ''; $('gDir').value = gh.dir || ''; $('gTok').value = gh.tok || '';
+['gRepo', 'gBranch', 'gDir', 'gTok'].forEach(id => $(id).addEventListener('change', () => {
+  localStorage.setItem(GKEY, JSON.stringify({ repo: $('gRepo').value.trim(), branch: $('gBranch').value.trim(), dir: $('gDir').value.trim(), tok: $('gTok').value.trim() }));
+}));
+function log(m, cls) { const l = $('gLog'); l.classList.add('on'); l.insertAdjacentHTML('beforeend', `<div${cls ? ` class="${cls}"` : ''}>${esc(m)}</div>`); }
+$('gPub').addEventListener('click', async () => {
+  const repo = $('gRepo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$|\/$/g, ''), branch = $('gBranch').value.trim() || 'main';
+  const dir = $('gDir').value.trim().replace(/^\/+|\/+$/g, ''), tok = $('gTok').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return toast('仓库写成 owner/仓库名');
+  if (!tok) return toast('填一下 GitHub 令牌');
+  const b = $('gPub'); b.disabled = true; b.textContent = '正在提交…'; $('gLog').innerHTML = '';
+  const H = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  const url = p => `https://api.github.com/repos/${repo}/contents/${(dir ? dir + '/' : '') + p}`.split('/').map((s, i) => i < 3 ? s : encodeURIComponent(s)).join('/');
+  async function call(method, p, body) {
+    let r;
+    try { r = await fetch(url(p) + (method === 'GET' ? `?ref=${encodeURIComponent(branch)}` : ''), { method, headers: H, body: body && JSON.stringify(body) }); }
+    catch { throw new Error('连不上 GitHub。在 claude.ai 里打开的后台不能联网，请在 GitHub Pages 或本地打开 admin.html'); }
+    if (method === 'GET' && r.status === 404) return null;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error({ 401: '令牌无效或过期了', 403: '令牌没有这个仓库的写权限（要 Contents: Read and write）', 404: '找不到仓库或分支，检查仓库名、分支和子文件夹', 409: '分支有冲突，稍后再试', 422: '内容被 GitHub 拒收：' + (j.message || '') }[r.status] || `GitHub 返回 ${r.status}：${j.message || ''}`);
+    return j;
+  }
+  try {
+    const pend = list.filter(e => e.pending);
+    for (const e of pend) {
+      const bytes = await photoBytes(e); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const old = await call('GET', e.file);
+      await call('PUT', e.file, { message: `推荐：加照片 ${e.name}`, content: btoa(bin), branch, ...(old?.sha ? { sha: old.sha } : {}) });
+      e.pending = false; log('✓ 照片 ' + e.file);
+    }
+    const cur = await call('GET', 'recs/recs.js');
+    await call('PUT', 'recs/recs.js', { message: `推荐：更新清单（${list.length} 条）`, content: b64utf8(recsJs()), branch, ...(cur?.sha ? { sha: cur.sha } : {}) });
+    log('✓ recs/recs.js（' + list.length + ' 条）');
+    const still = [];
+    for (const f of [...new Set(removed)]) {
+      if (list.some(e => e.file === f)) continue;
+      try { const o = await call('GET', f); if (o?.sha) await call('DELETE', f, { message: '推荐：删掉不用的照片', sha: o.sha, branch }); log('✓ 删掉 ' + f); }
+      catch (err) { still.push(f); log('没删掉 ' + f + '：' + err.message, 'err'); }
+    }
+    removed = still; await save();
+    log('都提交好了。GitHub Pages 大约 1 分钟后更新，之后所有人打开网站都能看到。', 'ok');
+    toast('已提交到 GitHub');
+  } catch (err) {
+    await save(); log(err.message, 'err'); toast('提交没完成：' + err.message, 4200);
+  }
+  b.disabled = false; b.textContent = '提交到 GitHub';
+});
+
+load();
+})();

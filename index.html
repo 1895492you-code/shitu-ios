@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="拾途">
+<meta name="theme-color" content="#ffffff">
+<meta name="format-detection" content="telephone=no">
+<title>拾途</title>
+<meta name="claude:search" content="拾途 iOS 手机版可交互原型：首页推荐、切换出发位置、推荐详情、交给拾途页（一句话需求、截图和链接、出行条件、返程时间和地点）、整理攻略进度、补充读不到的链接正文、正在排路线和行程结果页。由 Claude 按旅程助手 Skill 整理攻略和排单日路线，可一句话修改或撤销。类似旅行规划 App 的移动端演示。">
+<link rel="apple-touch-icon" href="assets/ic-ai30-white.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+
+<!-- ============ H-1b 首页 ============ -->
+<section class="scr on" id="s-home" data-tab="home">
+  <div class="hero">
+    <img class="hero-img" src="assets/hero-xihu.jpg" alt="">
+    <header class="nav">
+      <button class="loc" id="homeLoc" aria-label="切换位置">
+        <img src="assets/ic-pin16.svg" width="16" height="16" alt="">
+        <span id="homeLocText">杭州 · 西湖区</span>
+        <img src="assets/ic-chevron12.svg" width="12" height="12" alt="">
+      </button>
+      <i class="vsep"></i>
+      <span class="weather" id="homeWxBox"><svg class="sun" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><g class="rays" stroke="#FFD25E" stroke-width="1.73571" stroke-linecap="round"><path d="M9 1.5V3.375M9 14.625V16.5M1.5 9H3.375M14.625 9H16.5M3.675 3.675L5.025 5.025M12.975 12.975L14.325 14.325M3.675 14.325L5.025 12.975M12.975 5.025L14.325 3.675"/></g><circle cx="9" cy="9" r="3.375" fill="#FFD25E"/></svg><span id="homeWx">晴 18°</span></span>
+      <button class="bell" id="bell" aria-label="通知"><img src="assets/btn-bell40.svg" width="40" height="40" alt=""></button>
+    </header>
+    <h1 class="greet">这周末，<br>想去哪里<span class="zz">走走<img class="ul" src="assets/deco-underline.svg" alt=""></span>？
+      <i class="hs hs1"></i><i class="hs hs2"></i><i class="hs hs3"></i></h1>
+  </div>
+
+  <button class="askbar" id="askBar" aria-label="交给拾途，说一句需求">
+    <span class="ai40"><img src="assets/ic-ai24-white.svg" width="24" height="24" alt=""></span>
+    <i class="isep"></i>
+    <span class="askt"><b>拾途 AI</b><small id="askHint">周六带爸妈逛老城，别太累</small></span>
+    <span class="mic"><img src="assets/ic-mic24.svg" width="24" height="24" alt=""></span>
+  </button>
+
+  <div class="chips" id="homeChips" role="group" aria-label="玩法筛选"></div>
+
+  <div class="sechead">
+    <div><h2>拾途推荐 <span class="deco" style="width:52px;height:26px"><i class="cb"><img src="assets/deco-contrail-home.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-home.svg" alt=""></i></span></h2>
+    <p id="homeRange">杭州周边 · 2 小时车程内</p></div>
+    <button class="more" id="seeAll">查看全部<img src="assets/ic-arrow14.svg" width="14" height="14" alt=""></button>
+  </div>
+
+  <div class="cards" id="homeCards"></div>
+  <div class="dots" id="homeDots"></div>
+  <div class="tabpad"></div>
+</section>
+
+<!-- ============ H-7 / H-7b 全部推荐 ============ -->
+<section class="scr" id="s-list">
+  <div class="skyhead" style="--h:184px"><img src="assets/hero-xihu.jpg" alt="" style="top:-18px;height:350px"><i class="fade f1"></i></div>
+  <header class="nav nav2">
+    <button class="cbtn" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3>杭州周边推荐</h3>
+    <button class="cbtn" id="listSort2" aria-label="筛选"><img src="assets/ic-sliders20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <div class="body2">
+    <button class="locpill" id="listLoc">
+      <img src="assets/ic-pin18-blue.svg" width="18" height="18" alt="">
+      <b id="listLocText">定位 · 杭州西湖区</b><i class="vs"></i><span>2 小时车程内</span><em>切换</em>
+    </button>
+    <div class="fchips" id="listChips" role="group" aria-label="按玩法筛选"></div>
+    <div class="lhead">
+      <h2>周边推荐 <span class="deco" style="width:46px;height:23px"><i class="cb"><img src="assets/deco-contrail-sheet.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-sheet.svg" alt=""></i></span></h2>
+      <button class="sort" id="listSort"><span id="sortText">按推荐度</span><img src="assets/ic-down14.svg" width="14" height="14" alt=""></button>
+    </div>
+    <div class="pcards" id="listCards"></div>
+  </div>
+</section>
+
+<!-- ============ H-5 推荐详情 ============ -->
+<section class="scr" id="s-detail">
+  <div class="cover" id="dCover">
+    <img id="dImg" src="assets/p-quyuan.jpg" alt="">
+    <i class="fade f2"></i>
+    <span class="hl"><img src="assets/ic-ai13-white.svg" width="13" height="13" alt=""><span id="dHl"></span></span>
+    <h1 id="dTitle"></h1>
+    <p class="dmeta"><img src="assets/ic-pin14-white.svg" width="14" height="14" alt=""><span id="dMeta"></span></p>
+    <div class="wbox" id="dWxBox"><svg class="sun" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><g class="rays" stroke="#FFD25E" stroke-width="1.73571" stroke-linecap="round"><path d="M9 1.5V3.375M9 14.625V16.5M1.5 9H3.375M14.625 9H16.5M3.675 3.675L5.025 5.025M12.975 12.975L14.325 14.325M3.675 14.325L5.025 12.975M12.975 5.025L14.325 3.675"/></g><circle cx="9" cy="9" r="3.375" fill="#FFD25E"/></svg><b id="dTemp">18°</b><small id="dWx">周六 · 晴</small></div>
+  </div>
+  <header class="nav nav2 navfix">
+    <button class="cbtn" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <span></span>
+    <button class="cbtn" id="dFav" aria-label="收藏"><img src="assets/ic-heart20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <div class="dsheet">
+    <i class="grab"></i>
+    <div class="row1">
+      <h2>为什么推荐 <span class="deco" style="width:44px;height:22px"><i class="cb"><img src="assets/deco-contrail-detail.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-detail.svg" alt=""></i></span></h2>
+      <span class="bpill"><img src="assets/ic-walk14-blue.svg" width="14" height="14" alt=""><span id="dWalk"></span></span>
+    </div>
+    <p class="why" id="dWhy"></p>
+    <div class="info"><i class="hd"></i><i class="vd" style="top:12px"></i><i class="vd" style="top:74px"></i>
+      <div><small>怎么去</small><b id="dHow"></b></div>
+      <div><small>要多久</small><b id="dDur"></b></div>
+      <div><small>最佳时间</small><b id="dBest"></b></div>
+      <div><small>门票价格</small><b id="dTicket"></b></div>
+    </div>
+    <div class="row2"><h2>拾途排的顺序</h2><small id="dCount"></small></div>
+    <div class="tiles" id="dTiles"></div>
+  </div>
+  <div class="dbar">
+    <div><b id="dCost"></b><small id="dCostNote"></small></div>
+    <button class="bigbtn" id="dGen"><img src="assets/ic-ai20-white.svg" width="20" height="20" alt="">生成行程</button>
+  </div>
+</section>
+
+<!-- ============ H-6 正在生成 ============ -->
+<section class="scr" id="s-run">
+  <div class="skyhead" style="--h:426px"><img src="assets/hero-xihu.jpg" alt="" style="height:400px"><i class="fade f3"></i></div>
+  <header class="nav nav2">
+    <button class="cbtn" id="runClose" aria-label="取消"><img src="assets/ic-x20.svg" width="20" height="20" alt=""></button>
+    <h3>拾途正在排</h3><span style="width:40px"></span>
+  </header>
+  <div class="fan">
+    <div class="pc pc1"><img id="rP1" alt=""></div>
+    <div class="pc pc3"><img id="rP3" alt=""></div>
+    <div class="pc pc2"><img id="rP2" alt=""></div>
+    <span class="aib"><img src="assets/ic-ai28-white.svg" width="28" height="28" alt=""></span>
+  </div>
+  <div class="rstat">
+    <h1 id="rTitle">正在排你的西湖半日游…</h1>
+    <p id="rSub">按沿湖步行距离安排顺序</p>
+    <div class="rpills"><span class="bpill"><img src="assets/ic-pin14-blue.svg" width="14" height="14" alt=""><span id="rStops"></span></span><span class="bpill" id="rWalkP"><img id="rWalkIc" src="assets/ic-walk14-blue.svg" width="14" height="14" alt=""><span id="rWalk"></span></span></div>
+  </div>
+  <div class="steps">
+    <div class="shead"><b id="rEta">快好了，约 3 秒</b><em id="rPct">0%</em></div>
+    <div class="bar"><i id="rBar"></i><span class="deco pl" id="rPlane" style="width:44px;height:22px"><i class="cb"><img src="assets/deco-contrail-detail.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-run.svg" alt=""></i></span></div>
+    <div class="slist" id="rSteps"></div>
+    <p class="rinfo" id="rInfo"></p>
+  </div>
+</section>
+
+<!-- ============ B-2w 路线结果 ============ -->
+<section class="scr" id="s-trip">
+  <div class="skyhead" style="--h:208px"><img src="assets/hero-xihu.jpg" alt="" style="top:-26px;height:340px"><i class="fade f4"></i></div>
+  <header class="nav nav2">
+    <button class="cbtn" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3 id="tTitle">西湖半日游</h3><span style="width:40px"></span>
+  </header>
+  <div class="body2">
+    <button class="locpill sumpill" id="tSumBtn"><img src="assets/ic-ai18-blue.svg" width="18" height="18" alt=""><span id="tSum"></span><em id="tSumEm">看推荐</em></button>
+    <div class="map" id="tMap">
+      <img class="mb" src="assets/map-base.svg" alt="">
+      <img class="mr" id="tRouteImg" src="assets/map-route-xihu.svg" alt="">
+      <svg class="mr" id="tRouteSvg" viewBox="0 0 362 116" preserveAspectRatio="none"></svg>
+      <div id="tPins"></div>
+    </div>
+    <div class="tnotes" id="tNotes"></div>
+    <div class="days" id="tDays"></div>
+    <div class="trow"><b id="tLine"></b><span id="tWalkWrap"><img src="assets/ic-walk16.svg" width="16" height="16" alt=""><span id="tWalk"></span></span></div>
+    <div class="tl" id="tList"></div>
+    <div class="tnotes" id="tAfter"></div>
+  </div>
+  <div class="tbar">
+    <form class="say" id="sayForm">
+      <span class="ai36"><img src="assets/ic-ai20-white-b.svg" width="20" height="20" alt=""></span>
+      <input id="say" placeholder="想怎么改？说一句就行" enterkeyhint="send" autocomplete="off" aria-label="一句话修改路线">
+      <button type="button" class="micb" data-toast="语音输入在真机 App 里接入，这里先打字" aria-label="语音"><img src="assets/ic-mic22.svg" width="22" height="22" alt=""></button>
+    </form>
+    <div class="tfoot">
+      <div><p class="saved"><img src="assets/ic-check16-green.svg" width="16" height="16" alt=""><b>已自动保存</b><button id="undo" hidden>撤销</button></p><small id="tFoot"></small></div>
+      <button class="bigbtn" id="tGo"><img src="assets/ic-flag18-white.svg" width="18" height="18" alt="">就这样走</button>
+    </div>
+  </div>
+  <div class="busy" id="tBusy" hidden><span class="ai36"><img src="assets/ic-ai20-white-b.svg" width="20" height="20" alt=""></span><b id="tBusyText">拾途正在改…</b><button id="tBusyStop">取消</button></div>
+</section>
+
+<!-- ============ H-2 行程 Tab（814） ============ -->
+<section class="scr" id="s-mytrips" data-tab="trip">
+  <header class="nav h2nav">
+    <h1>行程</h1><span class="deco h2deco"><i class="cb"><img src="assets/deco-contrail-trip.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-trip.svg" alt=""></i></span>
+    <button class="cbtn bd" id="hCal" aria-label="日历"><img src="assets/ic-cal20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <p class="h2sub">已排好的可以接着改，去过的可以看回顾。</p>
+  <div class="h2chips" id="hChips"></div>
+  <div class="h2list" id="tripList"></div>
+  <div class="tabpad"></div>
+</section>
+
+<!-- ============ B-1 全程总览 / B-5b 当天（814） ============ -->
+<section class="scr" id="s-plan">
+  <header class="nav nav2">
+    <button class="cbtn bd" id="pBack" aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3>行程路线</h3>
+    <span class="seg pseg" role="tablist"><button id="pToOrg">整理</button><button class="on" aria-selected="true"><img src="assets/ic-map14-white.svg" width="14" height="14" alt="">路线</button></span>
+  </header>
+  <div class="pbody">
+    <div class="phd" id="pHead">
+      <h1 id="pTitle">建议 2 天</h1><p id="pSub"></p>
+      <button class="jpill2" id="pJudge"><img src="assets/ic-ai16-blue.svg" width="16" height="16" alt=""><span id="pJudgeT">3 处 AI 判断</span><img src="assets/ic-right14-action.svg" width="14" height="14" alt=""></button>
+    </div>
+    <div class="pdays" id="pDays"></div>
+    <div class="pban" id="pBan" hidden></div>
+    <div class="pdiff" id="pDiff" hidden></div>
+    <div class="ptabs" id="pTabs"></div>
+    <div id="pAll"></div>
+    <div id="pDay" hidden>
+      <div class="dban" id="pDBan" hidden></div>
+      <div class="map pmap" id="pMap"><img class="mb" alt=""><img class="mr" id="pRouteImg" alt=""><svg class="mr" id="pRouteSvg" viewBox="0 0 362 150" preserveAspectRatio="none"></svg><div id="pPins"></div></div>
+      <div class="trow" id="pTrow"><b id="pLine"></b><span id="pWalkWrap"><img src="assets/ic-walk16.svg" width="16" height="16" alt=""><span id="pWalk"></span></span></div>
+      <div class="dtl" id="pList"></div>
+      <div class="pdel" id="pDel" hidden></div>
+      <div class="pcard" id="pCard" hidden></div>
+    </div>
+    <div class="pauto" id="pAuto" hidden></div>
+    <div class="pspace"></div>
+  </div>
+  <div class="tbar">
+    <form class="say" id="pSayForm">
+      <span class="ai36"><img src="assets/ic-ai20-white-b.svg" width="20" height="20" alt=""></span>
+      <input id="pSay" placeholder="想怎么改？说一句就行" readonly autocomplete="off" aria-label="一句话修改行程">
+      <button type="button" class="micb" id="pMic" aria-label="语音"><img src="assets/ic-mic22.svg" width="22" height="22" alt=""></button>
+    </form>
+    <div class="tfoot">
+      <div><p class="saved"><img src="assets/ic-check16-green.svg" width="16" height="16" alt=""><b>已自动保存</b></p><button class="pjl" id="pJudge2"></button></div>
+      <button class="bigbtn" id="pGo"><img src="assets/ic-flag18-white.svg" width="18" height="18" alt="">就这样走</button>
+    </div>
+  </div>
+  <div class="busy" id="pBusy" hidden><span class="ai36"><img src="assets/ic-ai20-white-b.svg" width="20" height="20" alt=""></span><b id="pBusyText">拾途正在改…</b><button id="pBusyStop">取消</button></div>
+</section>
+
+<!-- ============ 我的 Tab ============ -->
+<!-- ============ B-8 出发前 / B-8c 出发当天 ============ -->
+<section class="scr" id="s-pre">
+  <header class="nav nav2">
+    <button class="cbtn bd" id="prBack" aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3 class="prcnt"><img src="assets/ic-clock17-action.svg" width="17" height="17" alt=""><span id="prCnt">还有 6 天</span></h3>
+    <button class="cbtn bd" id="prShare" aria-label="分享行程"><img src="assets/ic-share20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <div class="prbody">
+    <div class="prcv"><img id="prCover" alt=""></div>
+    <h1 class="prt" id="prTitle"></h1><p class="prs" id="prSub"></p>
+    <div class="prsec"><h2 id="prTodoH">出发前待办</h2><span id="prTodoN"></span></div>
+    <div id="prTodo"></div>
+    <div class="prsec rem"><h2>到店与天气提醒</h2></div>
+    <div id="prRem"></div>
+    <p class="prsave" id="prSave"></p>
+    <div class="pspace"></div>
+  </div>
+  <div class="tbar prbar"><button class="wbtn" id="prEdit"><img src="assets/ic-map18.svg" width="18" height="18" alt="">修改行程</button><button class="bigbtn" id="prGo"></button></div>
+</section>
+
+<!-- ============ B-9 正在游览 / B-9b 当天走完 ============ -->
+<section class="scr" id="s-live">
+  <header class="nav nav2">
+    <button class="cbtn bd" id="lvBack" aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3 class="lvh" id="lvHead"></h3><span style="width:40px"></span>
+  </header>
+  <div class="lvbody">
+    <div class="lvmap" id="lvMap"></div>
+    <div class="lvnow" id="lvNow"></div>
+    <div class="lvnext" id="lvNext"></div>
+    <div class="lvadj" id="lvAdj" hidden></div>
+    <div class="pspace"></div>
+  </div>
+  <div class="tbar prbar"><button class="wbtn" id="lvAll"><img src="assets/ic-map18.svg" width="18" height="18" alt="">看全天路线</button><button class="bigbtn" id="lvGo"></button></div>
+</section>
+
+<!-- ============ B-10 行程回顾 / B-10b 已归档 ============ -->
+<section class="scr" id="s-review">
+  <header class="nav nav2">
+    <button class="cbtn bd" id="rvBack" aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3>行程回顾</h3><span style="width:40px"></span>
+  </header>
+  <div class="rvbody">
+    <div class="rvcol" id="rvCol"></div>
+    <div class="rvt"><div><h1 id="rvTitle"></h1><p id="rvSub"></p></div>
+      <span class="rvplane" aria-hidden="true"><img class="c" src="assets/deco-contrail-b10.svg" alt=""><img class="p" src="assets/deco-plane-b10.svg" alt=""></span></div>
+    <div class="rvstat" id="rvStat"></div>
+    <p class="rvadj" id="rvAdj"></p>
+    <div class="rvth" id="rvTh"></div>
+    <div class="pspace"></div>
+  </div>
+  <div class="tbar prbar"><button class="wbtn" id="rvKeep"></button><button class="bigbtn" id="rvShare"><img src="assets/ic-share18-white.svg" width="18" height="18" alt="">分享游记图</button></div>
+</section>
+
+<section class="scr" id="s-me" data-tab="me">
+  <header class="nav nav2 mxnav">
+    <span class="mxav" id="mxAv">遥</span><h1 class="mxname" id="mxName">阿遥</h1>
+    <button class="cbtn bd" id="mxLook" aria-label="外观"><img src="assets/m8-ic-sun20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <div class="mxbody">
+    <p class="mxstat" id="mxStat"></p>
+    <div id="mxFootWrap">
+      <div class="mxfh"><h2>我的足迹</h2><span class="mxdeco"><img class="c" src="assets/m8-contrail.svg" alt=""><img class="p" src="assets/m8-plane.svg" alt=""></span><button id="mxFootT"></button></div>
+      <div class="mxfoot" id="mxFoot"></div>
+    </div>
+    <div class="mxlist" id="mxList">
+      <button data-mx="pref"><i><img src="assets/m8-ic-leaf.svg" width="18" height="18" alt=""></i><b>出行偏好</b><span id="mxPref"></span><img src="assets/m8-ic-right16.svg" width="16" height="16" alt=""></button>
+      <button data-mx="agent"><i><img src="assets/m8-ic-cpu.svg" width="18" height="18" alt=""></i><b>智能体模型</b><span id="mxAgent"></span><img src="assets/m8-ic-right16.svg" width="16" height="16" alt=""></button>
+      <button data-mx="past"><i><img src="assets/m8-ic-flag.svg" width="18" height="18" alt=""></i><b>去过的行程</b><span id="mxPast"></span><img src="assets/m8-ic-right16.svg" width="16" height="16" alt=""></button>
+      <button data-mx="favs"><i><img src="assets/m8-ic-heart.svg" width="18" height="18" alt=""></i><b>收藏的推荐</b><span id="mxFavs"></span><img src="assets/m8-ic-right16.svg" width="16" height="16" alt=""></button>
+      <button data-mx="export"><i><img src="assets/m8-ic-download.svg" width="18" height="18" alt=""></i><b>导出行程</b><span>长图 / 日历 / PDF</span><img src="assets/m8-ic-right16.svg" width="16" height="16" alt=""></button>
+      <button data-mx="about"><i><img src="assets/m8-ic-info.svg" width="18" height="18" alt=""></i><b>关于拾途</b><span>v0.4</span><img src="assets/m8-ic-right16.svg" width="16" height="16" alt=""></button>
+    </div>
+  </div>
+  <div class="tabpad"></div>
+</section>
+
+<!-- ============ H-8 通知 / H-8b（08） ============ -->
+<section class="scr" id="s-noti">
+  <header class="nav nav2">
+    <button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3>通知</h3><button class="ntall" id="ntAll">全部已读</button>
+  </header>
+  <div class="mxpage">
+    <div class="ptabs nttabs" id="ntTabs" role="tablist"><button role="tab" data-nt="all" aria-selected="true">全部</button><button role="tab" data-nt="trip" aria-selected="false">行程</button><button role="tab" data-nt="ai" aria-selected="false">拾途判断</button></div>
+    <div id="ntList"></div>
+  </div>
+</section>
+
+<!-- ============ M-1 出行偏好 ============ -->
+<section class="scr" id="s-pref">
+  <header class="nav nav2">
+    <button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button><h3>出行偏好</h3><span style="width:40px"></span>
+  </header>
+  <div class="mxpage">
+    <div class="pfhero"><i></i><span class="glass"><img src="assets/m8-ic-ai16w.svg" width="16" height="16" alt="">排路线时会自动带上这些偏好</span></div>
+    <div id="pfGroups"></div>
+    <i class="pfsep"></i>
+    <p class="pfnote"><img src="assets/m8-ic-info16m.svg" width="16" height="16" alt="">拾途排路线时会参考这些，改完下次生效。</p>
+  </div>
+</section>
+
+<!-- ============ M-2 智能体模型 ============ -->
+<section class="scr" id="s-agent">
+  <header class="nav nav2">
+    <button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button><h3>智能体模型</h3><span style="width:40px"></span>
+  </header>
+  <div class="mxpage">
+    <p class="mxintro">拾途用哪个模型来读攻略、排路线。默认自动选择。</p>
+    <div id="agList" role="radiogroup" aria-label="智能体模型"></div>
+    <p class="agnote"><img src="assets/m8-ic-info16m2.svg" width="16" height="16" alt=""><span>仅对下一次生成生效。模型不可用时会提示你，<br>并自动切换备用模型。</span></p>
+  </div>
+</section>
+
+<!-- ============ M-5 关于拾途 ============ -->
+<section class="scr" id="s-about">
+  <header class="nav nav2">
+    <button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button><h3>关于拾途</h3><span style="width:40px"></span>
+  </header>
+  <div class="mxpage abt">
+    <span class="abicon"><img src="assets/m8-ic-ai48w.svg" width="48" height="48" alt=""></span>
+    <h1>拾途 v0.4</h1><p class="abtag">把攻略交出去，拾途做完决定再告诉你。</p>
+    <div class="ablist">
+      <button data-ab="data"><i><img src="assets/m8-ic-info20b.svg" width="20" height="20" alt=""></i><b>数据说明</b><small id="abData">地点、费用、时间和天气均为演示数据</small></button>
+      <button data-ab="ai"><i><img src="assets/m8-ic-cpu20b.svg" width="20" height="20" alt=""></i><b>AI 接口</b><small>Claude / Codex / DeepSeek 可换</small></button>
+      <button data-ab="img"><i><img src="assets/m8-ic-image20b.svg" width="20" height="20" alt=""></i><b>图片出处</b><small>演示配图仅供参考，详见图片出处</small></button>
+      <button data-ab="proj"><i><img src="assets/m8-ic-doc20b.svg" width="20" height="20" alt=""></i><b>项目说明</b><small>个人概念项目，非真实上线产品</small></button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ AI 接口与 Skill（原「我的」开发设置，稿子外） ============ -->
+<section class="scr" id="s-dev">
+  <div class="skyhead" style="--h:184px"><img src="assets/hero-xihu.jpg" alt="" style="top:-18px;height:350px"><i class="fade f1"></i></div>
+  <header class="nav nav2"><button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button><h3>AI 接口与 Skill</h3><span style="width:40px"></span></header>
+  <div class="body2 me">
+    <div class="mcard">
+      <h4>拾途 AI 连接</h4>
+      <p class="mstat" id="aiStat">检查中…</p>
+      <label class="mlbl" for="apiKey">Anthropic API key（只在 claude.ai 外打开时需要，只存在这台手机）</label>
+      <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+      <label class="mlbl" for="model">模型</label>
+      <select id="model"><option value="claude-opus-5-5">Claude Opus 5.5（默认）</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5（更快）</option><option value="claude-haiku-5-5">Claude Haiku 5.5（最快）</option></select>
+      <p class="mnote">在 claude.ai 里打开时用页面自带的 Claude，不需要 key；第一次生成会请你授权。都没有时用内置示例路线演示。</p>
+    </div>
+    <div class="mcard">
+      <h4>旅程助手 Skill（SKILL.md）</h4>
+      <p class="mnote">改了下一次生成就生效，存在这台手机的浏览器里。</p>
+      <p class="mnote" id="wxNote">天气数据来自 Open-Meteo（open-meteo.com，CC BY 4.0）。在 claude.ai 里打开时页面不能访问外部网站，显示的是示例天气；下载 zip 在本地打开就是实时天气。</p>
+      <textarea id="skillTxt" spellcheck="false"></textarea>
+      <div class="mrow"><button class="pill" id="skillReset">恢复起草版</button><button class="pill" id="clearAll">清空本机数据</button></div>
+      <p class="mnote">首页「拾途推荐」的数据在 recs 文件夹。<a href="admin.html" style="color:var(--action);font-weight:600">打开推荐后台 →</a> 上传照片、填地点名称。</p>
+    </div>
+  </div>
+  <div class="pspace"></div>
+</section>
+
+<!-- ============ M-3 收藏的推荐 / M-3b（09） ============ -->
+<section class="scr" id="s-favs">
+  <header class="nav nav2">
+    <button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button><h3>收藏的推荐</h3><span style="width:40px"></span>
+  </header>
+  <div class="mxpage">
+    <p class="mxintro fv">收藏的推荐可以直接交给拾途生成行程。</p>
+    <div id="fvList"></div>
+    <div class="pspace"></div>
+  </div>
+  <div class="fvundo" id="fvUndo" hidden><span id="fvUndoT"></span><button id="fvUndoB">撤销</button></div>
+</section>
+
+<!-- ============ M-4 导出行程 / M-4b / M-4c（09） ============ -->
+<section class="scr" id="s-export">
+  <header class="nav nav2">
+    <button class="cbtn bd" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button><h3>导出行程</h3><span style="width:40px"></span>
+  </header>
+  <div class="mxpage" id="exMain">
+    <h2 class="exh">本次行程</h2>
+    <div id="exTrips" role="radiogroup" aria-label="选择行程"></div>
+    <h2 class="exh ex2">导出成</h2>
+    <div class="exfmts" id="exFmts" role="radiogroup" aria-label="导出格式">
+      <button data-fmt="img" role="radio"><span class="pv pvimg"><img class="c" id="exPvC" alt=""><img class="a" id="exPvA" alt=""><i class="l1 on"></i><i class="l2"></i><img class="b" id="exPvB" alt=""><i class="l3"></i><i class="l4"></i></span><b>长图</b></button>
+      <button data-fmt="ics" role="radio"><span class="pv pvcal"><img class="ic" src="assets/m8-ic-cal21.svg" width="21" height="21" alt=""><i class="t1"></i><i class="t2"></i><i class="hr"></i><span class="grid" id="exGrid"></span></span><b>日历</b></button>
+      <button data-fmt="pdf" role="radio"><span class="pv pvpdf"><img class="ic" src="assets/m8-ic-doc21.svg" width="21" height="21" alt=""><i class="t1"></i><i class="t2"></i><i class="r" style="width:52px"></i><i class="r" style="width:43px"></i><i class="r" style="width:52px"></i><i class="r" style="width:50px"></i><i class="r" style="width:52px"></i><i class="r" style="width:32px"></i></span><b>PDF</b></button>
+    </div>
+    <p class="exinfo"><img src="assets/m8-ic-info16m.svg" width="16" height="16" alt=""><span id="exInfo"></span></p>
+    <div class="exerr" id="exErr" hidden><b><img src="assets/m8-ic-info18c.svg" width="18" height="18" alt=""><span id="exErrT"></span></b><p id="exErrD"></p></div>
+    <div class="pspace"></div>
+  </div>
+  <div class="mxpage exempty" id="exEmpty" hidden>
+    <div class="excards"><span class="k1"><img src="assets/hero-xihu.jpg" alt=""></span><span class="k2"><img src="assets/p-quyuan.jpg" alt=""></span><span class="kd"><img src="assets/m8-ic-dl30w.svg" width="30" height="30" alt=""></span></div>
+    <h1>还没有可导出的行程</h1><p>先排好路线，再把长图、日历或 PDF 发给同行人。</p>
+  </div>
+  <div class="exbar"><button class="exgo" id="exGo"></button></div>
+</section>
+
+<!-- ============ A-1 交给拾途（A-1 / A-1a / A-1f 同一页） ============ -->
+<section class="scr" id="s-ask">
+  <div class="skyhead" style="--h:318px"><img src="assets/hero-xihu.jpg" alt="" style="top:-49px;height:362px"><i class="fade f5"></i></div>
+  <header class="nav nav2">
+    <button class="cbtn" data-back aria-label="关闭"><img src="assets/ic-x20.svg" width="20" height="20" alt=""></button>
+    <h3>交给拾途</h3>
+    <button class="cbtn" id="askHist" aria-label="交过的需求"><img src="assets/ic-history20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <div class="abody">
+    <div class="ainv">
+      <h1>说一句，拾途<span class="ul2">先排好<img src="assets/deco-underline-l.svg" alt=""></span></h1>
+      <p id="aLead">可以先写要求再加截图，也可以只粘贴攻略。</p>
+    </div>
+    <div class="acard" id="aCard">
+      <textarea id="aReq" rows="2" placeholder="说说想去哪、怎么玩，或粘贴小红书…" aria-label="出行要求"></textarea>
+      <div id="aAtt"></div>
+      <div class="ain">
+        <label class="ib" aria-label="添加截图"><input type="file" accept="image/*" multiple id="aImg" hidden><img src="assets/ic-image20.svg" width="20" height="20" alt=""></label>
+        <button class="ib" id="aLink" aria-label="粘贴链接"><img src="assets/ic-link20.svg" width="20" height="20" alt=""></button>
+        <span class="acnt" id="aCnt"></span>
+        <button class="ib mic" data-toast="语音输入在真机 App 里接入，这里先打字" aria-label="语音输入"><img src="assets/ic-mic20-white.svg" width="20" height="20" alt=""></button>
+      </div>
+    </div>
+
+    <!-- A-1 空白：三种来源 + 没有攻略的入口 -->
+    <div id="aEmpty">
+      <div class="ahd"><h4>拾途能读这三种</h4><span><img src="assets/ic-ai15-blue.svg" width="15" height="15" alt="">不用先分类</span></div>
+      <div class="src3">
+        <button data-src="text"><img src="assets/p-shudian.jpg" alt=""><b>分享文本</b><small>复制后粘贴</small></button>
+        <label><input type="file" accept="image/*" multiple class="srcImg" hidden><img src="assets/p-quyuan.jpg" alt=""><b>截图</b><small>一次可加多张</small></label>
+        <button data-src="link"><img src="assets/p-laocheng.jpg" alt=""><b>链接</b><small>尽力读取正文</small></button>
+      </div>
+      <h5 class="nog">没有攻略？从这里开始 <span class="deco" style="width:48px;height:24px"><i class="cb" style="inset:47.01% 41.67% 18.7% 10.42%"><img src="assets/deco-contrail-a1.svg" alt=""></i><i class="pb" style="inset:16.67% 10.42% 22.92% 52.08%"><img src="assets/deco-plane-a1.svg" alt=""></i></span></h5>
+      <div class="nog2"><button id="aFav"><img src="assets/ic-heart18.svg" width="18" height="18" alt="">从收藏挑</button><button id="aNear"><img src="assets/ic-pin18-a.svg" width="18" height="18" alt="">附近走走</button></div>
+    </div>
+
+    <!-- A-1a / A-1f：出行条件 + 返程 -->
+    <div id="aFilled" hidden>
+      <div class="ahd"><h4>本次出行条件</h4><span><img src="assets/ic-ai15-blue.svg" width="15" height="15" alt="">可点选修改</span></div>
+      <div class="cond" id="aCond"></div>
+      <div class="ret">
+        <button class="rtop" id="aRetT"><b id="aRetTime">17:00 前到家</b><span class="rtag" id="aRetTag">你指定的</span></button>
+        <p id="aRetDesc">安排最后一站时，预留回家路上的时间。</p>
+        <button class="rplace" id="aRetP"><img src="assets/ic-pin18-blue.svg" width="18" height="18" alt=""><span id="aRetPlace">返程先按当前位置估算 · 改</span><img src="assets/ic-right16.svg" width="16" height="16" alt=""></button>
+      </div>
+    </div>
+  </div>
+  <div class="afoot">
+    <button class="bigbtn wide" id="aGo" disabled><img id="aGoIc" src="assets/ic-ai18-gray.svg" width="18" height="18" alt=""><span id="aGoT">交给拾途排</span></button>
+    <p id="aHint">只交攻略会自动整理，有出行要求再点「交给拾途排」</p>
+  </div>
+</section>
+
+<!-- ============ A-1b / A-1d 整理攻略 ============ -->
+<section class="scr" id="s-org">
+  <div class="skyhead" style="--h:426px"><img src="assets/hero-xihu.jpg" alt="" style="top:0;height:400px"><i class="fade f3"></i></div>
+  <header class="nav nav2">
+    <button class="cbtn" id="orgClose" aria-label="取消"><img src="assets/ic-x20.svg" width="20" height="20" alt=""></button>
+    <h3 id="oNav">拾途正在整理</h3><span style="width:40px"></span>
+  </header>
+  <div class="fan" id="oFan">
+    <div class="pc pc1"><img src="assets/p-laocheng.jpg" alt=""></div>
+    <div class="pc pc3"><img src="assets/p-guzhen.jpg" alt=""></div>
+    <div class="pc pc2"><img src="assets/p-quyuan.jpg" alt=""></div>
+    <span class="aib" id="oBadge"><img src="assets/ic-ai28-white.svg" width="28" height="28" alt=""></span>
+  </div>
+  <div class="rstat">
+    <h1 id="oTitle">正在整理你交的攻略…</h1>
+    <p id="oSub">边读边去重，说法不一的地方先替你判断</p>
+    <div class="rpills"><span class="bpill"><img src="assets/ic-pin14-action.svg" width="14" height="14" alt=""><span id="oPlaces">找地点中</span></span><span class="bpill"><img src="assets/ic-doc14.svg" width="14" height="14" alt=""><span id="oRead"></span></span></div>
+  </div>
+  <div class="steps osteps">
+    <div class="shead"><b id="oEta">正在读</b><em id="oPct">0%</em></div>
+    <div class="bar"><i id="oBar"></i><span class="deco pl" id="oPlane" style="width:44px;height:22px"><i class="cb"><img src="assets/deco-contrail-detail.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-run.svg" alt=""></i></span></div>
+    <div class="slist" id="oSteps"></div>
+  </div>
+  <div class="ofoot"><button class="bigbtn wide" id="oGo" hidden><img src="assets/ic-ai18-white2.svg" width="18" height="18" alt="">看整理结果</button><p id="oHint"></p></div>
+</section>
+
+<!-- ============ H-3 / H-3b / H-3c 攻略 Tab（Figma 807:5 / 807:101 / 807:184） ============ -->
+<section class="scr" id="s-guide" data-tab="guide">
+  <div class="ghero" id="gHero"><img id="gHeroImg" src="assets/p-haibian.jpg" alt=""><i class="gx"></i><i class="gy"></i></div>
+  <header class="gnav">
+    <h1>攻略</h1><span class="deco" style="width:52px;height:26px"><i class="cb"><img src="assets/deco-contrail-guide.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-guide.svg" alt=""></i></span>
+    <button class="cbtn glass" id="gFilter" aria-label="筛选攻略"><img src="assets/ic-sliders20.svg" width="20" height="20" alt=""></button>
+  </header>
+  <p class="gsub2">交给拾途的攻略都在这。整理好就能排成路线。</p>
+  <div id="gMain"></div>
+  <div class="tabpad"></div>
+</section>
+
+<!-- ============ A-2 整理结果（Figma 807:262 / 807:356 / 807:530 / 807:609） ============ -->
+<section class="scr" id="s-gres">
+  <div class="ghero rh" id="rHero"><span class="rhimg" id="rHeroImg"></span><i class="gx"></i><i class="gy"></i></div>
+  <header class="nav nav2">
+    <button class="cbtn glass" data-back aria-label="返回"><img src="assets/ic-back20.svg" width="20" height="20" alt=""></button>
+    <h3>攻略整理</h3>
+    <span class="seg" role="tablist"><button class="on" aria-selected="true">整理</button><button id="rToRoute"><img src="assets/ic-map14-m.svg" width="14" height="14" alt="">路线</button></span>
+  </header>
+  <div class="rov">
+    <h1 id="rgTitle">周末 · 老城与北岸</h1>
+    <p id="rgSub"></p>
+    <button class="jpill glass" id="rJudge"><img src="assets/ic-ai16-action.svg" width="16" height="16" alt=""><span id="rJudgeT">2 处判断</span><img src="assets/ic-right13-action.svg" width="13" height="13" alt=""></button>
+  </div>
+  <div class="gtabs" id="rTabs" role="tablist">
+    <button data-g="recommended"><span>建议去</span><em></em></button>
+    <button data-g="optional"><span>可选</span><em></em></button>
+    <button data-g="suspected_ad"><span>疑似广告</span><em></em></button>
+  </div>
+  <div class="adnote" id="rAdNote" hidden><img src="assets/ic-shield18.svg" width="18" height="18" alt="">疑似广告不进路线，取号、闭馆等提醒会保留。</div>
+  <div class="rban" id="rBanner" hidden></div>
+  <div class="plist" id="rList"></div>
+  <div style="height:160px"></div>
+  <div class="utoast" id="uToast" hidden><img src="assets/ic-check18-green.svg" width="18" height="18" alt=""><span id="uText"></span><button id="uBtn">撤销 · 5 秒</button></div>
+  <div class="rfoot">
+    <p><img src="assets/ic-pin15-m.svg" width="15" height="15" alt=""><span id="rRule"></span></p>
+    <button class="bigbtn wide" id="rPlan"><img src="assets/ic-ai18-white4.svg" width="18" height="18" alt=""><span id="rPlanT">按建议排路线</span></button>
+  </div>
+</section>
+
+<!-- ============ 底部导航 ============ -->
+<nav class="tabbar" id="tabbar">
+  <button class="ti" data-tab="home"><img src="assets/tab-home.svg" width="23" height="23" alt=""><span>首页</span></button>
+  <button class="ti" data-tab="guide"><img src="assets/tab-guide.svg" width="23" height="23" alt=""><span>攻略</span></button>
+  <button class="mid" id="midBtn" aria-label="交给拾途"><img src="assets/ic-ai30-white.svg" width="30" height="30" alt=""></button>
+  <button class="ti" data-tab="trip"><img src="assets/tab-trip.svg" width="23" height="23" alt=""><span>行程</span></button>
+  <button class="ti" data-tab="me"><img src="assets/tab-me.svg" width="23" height="23" alt=""><span>我的</span></button>
+</nav>
+
+<!-- ============ 弹层：L-1 / L-2 切换位置 ============ -->
+<div class="mask" id="mask"></div>
+<div class="sheet" id="locSheet" role="dialog" aria-label="从哪里出发">
+  <i class="grab"></i>
+  <div class="shtop"><h2>从哪里出发？ <span class="deco" style="width:46px;height:23px"><i class="cb"><img src="assets/deco-contrail-sheet.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-sheet.svg" alt=""></i></span></h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x18.svg" width="18" height="18" alt=""></button></div>
+  <form class="search" id="locSearch"><img src="assets/ic-search18.svg" width="18" height="18" alt=""><input id="locInput" placeholder="搜城市、景区或地址，如莫干山" enterkeyhint="search" aria-label="搜城市或地址"></form>
+  <!-- L-1：定位已开启 -->
+  <button class="cur" id="locCur">
+    <span class="pin40"><img src="assets/ic-pin20-white.svg" width="20" height="20" alt=""></span>
+    <span class="curt"><b>杭州 · 西湖区</b><small>当前位置 · 推荐和距离按这里算</small></span>
+    <span class="using" id="locUsing"><img src="assets/ic-check13-blue.svg" width="13" height="13" alt="">使用中</span>
+  </button>
+  <!-- L-2：定位未开启 -->
+  <div class="warn" id="locOff" hidden>
+    <p class="wt"><img src="assets/ic-pin18-dark.svg" width="18" height="18" alt=""><b>还没开启定位</b></p>
+    <p class="wd">暂按上次的位置「<span id="lastCity">杭州</span>」推荐。开启定位后，推荐会随你的位置更新，也可以直接选城市。</p>
+    <div class="wb"><button class="b1" id="enableGeo">开启定位</button><button class="b2" id="keepLast">继续用杭州</button></div>
+  </div>
+  <p class="lt"><img src="assets/ic-history16.svg" width="16" height="16" alt="">最近用过</p>
+  <div class="hist" id="locHist"></div>
+  <p class="lt">热门城市</p>
+  <div class="hot" id="locHot"></div>
+  <p class="lnote">自选位置只影响推荐和距离，不会更改手机定位，可随时切回。</p>
+</div>
+
+<!-- ============ 弹层：A-1e 补充返程地点 ============ -->
+<div class="sheet" id="retSheet" role="dialog" aria-label="返程地点">
+  <i class="grab"></i>
+  <div class="shtop"><h2 id="retQ">下午 5 点前回到哪里？</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20.svg" width="20" height="20" alt=""></button></div>
+  <p class="shdesc">返程地址只用来计算这次离开的时间，<br>不会出现在分享长图里。</p>
+  <form class="rsearch" id="retForm"><img src="assets/ic-search20.svg" width="20" height="20" alt="">
+    <span><input id="retInput" placeholder="搜索小区、街道或地铁站" enterkeyhint="search" aria-label="返程地点"><small>输入大致位置即可</small></span>
+    <button type="submit">搜索</button></form>
+  <div id="retResults"></div>
+  <button class="graybtn" id="retCur">先按当前位置估算</button>
+</div>
+
+<!-- ============ 弹层：A-1c 补充正文 / 粘贴攻略 / 粘贴链接 ============ -->
+<div class="sheet" id="pasteSheet" role="dialog" aria-label="补充正文">
+  <i class="grab"></i>
+  <div class="shtop"><h2 id="pTitle">链接 1 读不到，补一下正文</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20.svg" width="20" height="20" alt=""></button></div>
+  <p class="shdesc" id="pDesc">打开原帖复制正文粘贴进来，或者截一张图。<br>拾途会接着整理。</p>
+  <label class="pzone"><textarea id="pText" placeholder="长按这里粘贴正文" aria-label="粘贴正文"></textarea><small id="pFrom">xhslink.com/a/8Kq2… · 需要登录才能看</small></label>
+  <div class="prow">
+    <label class="softbtn"><input type="file" accept="image/*" id="pImg" hidden><img src="assets/ic-image18-blue.svg" width="18" height="18" alt="">截图补上</label>
+    <button class="bigbtn" id="pOk"><img src="assets/ic-doc18-white.svg" width="18" height="18" alt=""><span id="pOkT">粘贴正文</span></button>
+  </div>
+  <button class="linkbtn" id="pSkip">跳过这篇，先整理其他 6 篇</button>
+</div>
+
+<!-- ============ 弹层：交给拾途 · 历史 ============ -->
+<div class="sheet" id="histSheet" role="dialog" aria-label="交过的需求">
+  <i class="grab"></i>
+  <div class="shtop"><h2>交过的需求</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20.svg" width="20" height="20" alt=""></button></div>
+  <p class="shdesc">点一条，重新填回去再改。</p>
+  <div class="hlist" id="histList"></div>
+</div>
+
+<!-- ============ 弹层：A-2g 确认位置（Figma 809:357） ============ -->
+<div class="sheet" id="islSheet" role="dialog" aria-label="确认位置">
+  <i class="grab"></i>
+  <div class="shtop"><h2 id="islQ">你说的是哪处江心岛？</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <p class="shdesc">两篇地址不同，确认位置后再加入路线。</p>
+  <div id="islList"></div>
+  <button class="softwide" data-close>暂时放在可选</button>
+</div>
+
+<!-- ============ A-3 两篇说法冲突：只问这一次 ============ -->
+<div class="sheet qs" id="qSheet" role="dialog" aria-label="选收摊时间">
+  <i class="grab"></i>
+  <div class="shtop"><span class="once"><img src="assets/ic-ai14-action.svg" width="14" height="14" alt="">只问这一次</span>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <h2 class="qh" id="qQ">河畔市集几点收摊？</h2>
+  <p class="shdesc pre" id="qImpact"></p>
+  <div class="qcards" id="qOpts"></div>
+  <p class="qnote"><img src="assets/ic-ai16-blue.svg" width="16" height="16" alt="">选好后回到整理结果，排路线前还能改选。</p>
+  <button class="wbtn wide" id="qSkip">先跳过，市集放进可选</button>
+</div>
+
+<!-- ============ A-3b / A-5 判断依据 ============ -->
+<div class="sheet ev" id="evSheet" role="dialog" aria-label="判断依据">
+  <i class="grab"></i>
+  <div class="shtop"><div class="evhead" id="evHead"></div>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <p class="evreason pre" id="evReason"></p>
+  <p class="evh" id="evH"></p>
+  <div class="evlist" id="evList"></div>
+  <p class="evnote"><img src="assets/ic-clock16.svg" width="16" height="16" alt=""><span id="evNote"></span></p>
+  <div class="evbtns" id="evBtns"></div>
+</div>
+
+<!-- ============ B-1d 行程里的判断 ============ -->
+<div class="sheet" id="pjSheet" role="dialog" aria-label="行程里的判断">
+  <i class="grab"></i>
+  <div class="shtop"><h2 id="pjQ">行程里的 3 处判断</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <p class="shdesc pjdesc">点开可以核对来源。改选后只调整受影响的站点。</p>
+  <div id="pjList"></div>
+  <button class="bigbtn wide pjback" data-close>回到行程</button>
+</div>
+
+<!-- ============ B-1b 改天数 ============ -->
+<div class="sheet" id="dSheet" role="dialog" aria-label="想玩几天">
+  <i class="grab"></i>
+  <div class="shtop"><h2>想玩几天？</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <div class="dstep">
+    <button class="dminus" id="dMinus" aria-label="少一天"><img src="assets/ic-minus24.svg" width="24" height="24" alt=""></button>
+    <div><b id="dN">3 天</b><small id="dDate"></small></div>
+    <button class="dplus" id="dPlus" aria-label="多一天"><img src="assets/ic-plus24-white.svg" width="24" height="24" alt=""></button>
+  </div>
+  <div class="dsug"><img src="assets/ic-ai24-blue.svg" width="24" height="24" alt=""><span><b id="dSugT">拾途建议 2 天</b><small id="dSugD"></small></span></div>
+  <p class="dnote" id="dNote">改完拾途重新分天，只列出变化，可以撤销。</p>
+  <div class="evbtns"><button class="wbtn" data-close>取消</button><button class="bigbtn" id="dGo"><img src="assets/ic-ai18-white4.svg" width="18" height="18" alt=""><span id="dGoT">按 3 天重排</span></button></div>
+</div>
+
+<!-- ============ B-6 一句话修改 / B-6b 无法改期 ============ -->
+<div class="sheet saysh" id="saySheet" role="dialog" aria-label="一句话修改">
+  <i class="grab"></i>
+  <div class="shtop"><h2 id="sayT">想怎么改？</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <form class="sbox" id="sayBox"><input id="sayIn" placeholder="说一句，比如：公园挪到第二天" enterkeyhint="send" autocomplete="off" aria-label="想怎么改"><button type="button" class="smic" data-toast="语音输入在真机 App 里接入，这里先打字" aria-label="语音"><img src="assets/ic-mic20-white.svg" width="20" height="20" alt=""></button></form>
+  <p class="shint"><img src="assets/ic-ai16-b6.svg" width="16" height="16" alt=""><span id="sayHint">试试这样说</span></p>
+  <div class="schips" id="sayChips"></div>
+  <p class="snote" id="sayNote"></p>
+  <button class="bigbtn wide" id="saySend"></button>
+</div>
+
+<!-- ============ B-7 站点详情 ============ -->
+<div class="sheet stsh" id="stSheet" role="dialog" aria-label="站点详情">
+  <i class="grab"></i>
+  <div class="stph"><img id="stImg" alt=""><button class="xbtn glass" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <div class="sthead"><div><h2 id="stName"></h2><p id="stSub"></p></div><span class="stchip" id="stChip"><img src="assets/ic-cal15-action.svg" width="15" height="15" alt=""><span></span></span></div>
+  <div class="stinfo" id="stInfo"></div>
+  <div class="ststay"><img src="assets/ic-clock18.svg" width="18" height="18" alt=""><b>停留</b>
+    <button class="stb" id="stMinus" aria-label="少停 15 分钟"><img src="assets/ic-minus20.svg" width="20" height="20" alt=""></button><span id="stStay"></span><button class="stb" id="stPlus" aria-label="多停 15 分钟"><img src="assets/ic-plus20.svg" width="20" height="20" alt=""></button></div>
+  <p class="stnote" id="stNote"><img src="assets/ic-ai16-b7.svg" width="16" height="16" alt=""><span></span></p>
+  <button class="bigbtn wide" id="stBook"><img src="assets/ic-cal18-white.svg" width="18" height="18" alt="">去预约</button>
+  <div class="stbtns"><button class="stmove" id="stMove"></button><button class="wbtn" id="stDel"><img src="assets/ic-trash18.svg" width="18" height="18" alt="">删掉这站</button></div>
+</div>
+
+<!-- ============ B-8b 预约返回待确认 / B-9c 定位不可用 / B-9b 当天走完 ============ -->
+<div class="sheet cfsh" id="cfSheet" role="dialog" aria-label="确认">
+  <i class="grab"></i>
+  <div class="shtop"><h2 id="cfT"></h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <p class="cfd" id="cfD"></p>
+  <div id="cfCards"></div>
+  <button class="bigbtn wide" id="cfA"></button>
+  <button class="wbtn wide" id="cfB"></button>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+</div>
+<script src="skill.js"></script>
+<script src="data.js"></script>
+<script src="ai.js"></script>
+<script src="recs/recs.js"></script>
+<script src="recs-db.js"></script>
+<script src="weather.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
