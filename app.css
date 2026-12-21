@@ -1233,3 +1233,9 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 .lrnote{padding:14px 16px;font-size:13px;line-height:20px;color:var(--sec)}
 .cur.busy{opacity:.7}
 .bell .bdot{position:absolute;left:23.5px;top:12.5px;width:7px;height:7px;border-radius:50%;background:#FF7A59;box-shadow:0 0 0 1.5px #fff}
+
+/* 最近一次原始回答 */
+.rawbox{margin-top:12px}
+.rawbox summary{font-size:13px;color:var(--action);font-weight:600;cursor:pointer;line-height:20px}
+.rawbox textarea{width:100%;min-height:140px;margin-top:8px;font:12px/18px ui-monospace,Menlo,monospace;border:1px solid #E4E7EC;border-radius:12px;padding:8px 10px;color:#101828;background:#F6F8FC}
+.rawbox[hidden]{display:none}

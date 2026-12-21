@@ -362,19 +362,54 @@ function localResult(r, note) {
       return_point: { name: '当前位置', estimated: true } }
   };
 }
+// Claude 偶尔不按 schema 的字段名写（days 放外层、stops 写成 items / route 等），这里统一读法
+function tripDays(j) {
+  const t = j?.trip, d = Array.isArray(t?.days) ? t.days : Array.isArray(t) ? t : Array.isArray(j?.days) ? j.days : [];
+  return d.filter(x => x && typeof x === 'object');
+}
+function dayStops(d) {
+  const a = [d.stops, d.items, d.route, d.schedule, d.plan].find(Array.isArray) || [];
+  return a.filter(x => x && typeof x === 'object');
+}
+// 收到 Claude 的结果后统一成 schema 的写法（trip.days[].stops[]），后面的页面都按这个读
+function normTrip(j) {
+  if (!j || typeof j !== 'object') return j;
+  const days = tripDays(j);
+  if (!days.length) return j;
+  const t = j.trip && !Array.isArray(j.trip) && typeof j.trip === 'object' ? j.trip : {};
+  j.trip = { ...t, days: days.map(d => ({ ...d, stops: dayStops(d).map(x => ({ ...x,
+    ...(x.arrive == null && (x.time || x.start) ? { arrive: x.time || x.start } : {}),
+    ...(x.leave == null && x.end ? { leave: x.end } : {}),
+    ...(x.name == null && (x.place_name || x.title) ? { name: x.place_name || x.title } : {}) })) })) };
+  if (Array.isArray(j.days)) delete j.days;
+  return j;
+}
+const aiStopCount = j => tripDays(j).reduce((n, d) => n + dayStops(d).length, 0);
+// 没排出路线时说明原因：优先用 Claude 自己写的 summary / unplaced / 读取失败的攻略
+function emptyReason(j, truncated) {
+  if (truncated) return 'Claude 的回答太长被截断了，没拿到完整路线。';
+  const bits = [];
+  if (j.summary) bits.push(String(j.summary));
+  (j.questions || []).slice(0, 1).forEach(q => q?.headline && bits.push('需要先确认：' + q.headline));
+  const bad = (j.sources || []).filter(x => x?.status === 'failed').length;
+  if (bad) bits.push(`有 ${bad} 篇攻略没读到内容。`);
+  (j.unplaced || []).slice(0, 2).forEach(u => u?.reason && bits.push(`${u.name || (j.places || []).find(p => p.id === u.place_id)?.name || '有地点'}没排进去：${u.reason}`));
+  return bits.join('\n') || 'Claude 返回的结果里没有站点。';
+}
+class EmptyRoute extends Error { constructor(j, truncated) { super('empty'); this.name = 'EmptyRoute'; this.j = j; this.truncated = truncated; } }
 function viewDays(j, rec) {
   const pm = {}; (j.places || []).forEach(p => pm[p.id] = p.name);
-  return (j.trip?.days || []).map(d => ({
+  return tripDays(j).map(d => ({
     date: d.date, weekday: d.weekday || '', area: d.area || '', note: d.note, cover: d._cover, walk: d._walk, sub2: d._sub, card: d.note_card, map: d._map, line: d._line, lineTail: d._lineTail, noWalk: d._noWalk,
-    stops: (d.stops || []).map((s, i, arr) => {
-      const name = s.name || pm[s.place_id] || s.place_id || `第 ${i + 1} 站`, prev = arr[i - 1]?.next_leg;
+    stops: dayStops(d).map((s, i, arr) => {
+      const name = s.name || pm[s.place_id] || s.place_name || s.title || s.place_id || `第 ${i + 1} 站`, prev = arr[i - 1]?.next_leg;
       const stay = s.stay_min != null ? `停 ${s.stay_min} 分` : '';
       const head = i === 0 || !prev ? (s.headline || '') : `${MODE[prev.mode] || prev.mode || '步行'} ${prev.minutes} 分钟到`;
       let tip = s._tip || null;
       if (!tip && s.booking) tip = { k: s.booking.label || 'needs_you', l: LBL[s.booking.label] || '需要你做', t: [s.booking.slot, s.booking.text].filter(Boolean).join(' ') };
       if (!tip && s.idle_note) tip = { k: 'calm', l: '提醒', t: s.idle_note };
       if (!tip && i > 0 && s.headline) { const lb = (s.labels || [])[0] || 'reminder'; tip = { k: lb, l: LBL[lb] || '提醒', t: s.headline }; }
-      return { name, img: s.img || picFor(name, rec), arrive: s.arrive || '', leave: s.leave || '', sub: s._sub ?? [head, stay].filter(Boolean).join(' · '), tip, leg: s.next_leg, was: s._was, hl: s._hl, warn: s._warn, info: s._info, area: s._area, stay: s.stay_min, remind: s._remind };
+      return { name, img: s.img || picFor(name, rec), arrive: s.arrive || s.time || s.start || '', leave: s.leave || s.end || '', sub: s._sub ?? [head, stay].filter(Boolean).join(' · '), tip, leg: s.next_leg, was: s._was, hl: s._hl, warn: s._warn, info: s._info, area: s._area, stay: s.stay_min, remind: s._remind };
     })
   }));
 }
@@ -435,7 +470,9 @@ async function runGenerate({ rec, request, src = '', ask }) {
     } else {
       const payload = rec ? recPayload(rec) : ask ? askPlanPayload(ask) : askPayload(request, src);
       const r = await AI.run(payload, { signal: ctl.signal, onText: t => { got = t.length; }, images: ask ? askImages(ask) : [] });
-      j = r.json; j._raw = r.raw; j._poi = payload.poi_data;
+      j = normTrip(r.json); j._raw = r.raw; j._poi = payload.poi_data;
+      store.set('lastRaw', { at: Date.now(), via: r.via, truncated: !!r.truncated, raw: String(r.raw || '').slice(0, 60000) });
+      if (!aiStopCount(j)) { console.warn('[拾途] 生成结果没有站点', r.raw); throw new EmptyRoute(j, r.truncated); }
       if (r.truncated) toast('回答被截断了，可以在「我的」换个模型再试');
     }
     clearInterval(runTick); progress(100);
@@ -447,6 +484,17 @@ async function runGenerate({ rec, request, src = '', ask }) {
   } catch (e) {
     clearInterval(runTick);
     if (e.name === 'AbortError') { back(); toast('已取消，没有保存'); return; }
+    if (e.name === 'EmptyRoute' || e instanceof SyntaxError || /JSON/.test(e.message || '')) {
+      // 结果空或格式不对：不存空行程，说明原因，让用户选重试或先看示例
+      const again = { rec, request, src, ask };
+      back();
+      openCf({ t: e.name === 'EmptyRoute' ? '这次没排出路线' : 'Claude 的回答格式不对',
+        d: (e.name === 'EmptyRoute' ? emptyReason(e.j, e.truncated) : 'Claude 这次没按约定的格式回答，没法显示成路线。') + '\n输入已保留，可以再试一次。',
+        cards: '', a: '再试一次', b: '先看示例',
+        A: () => runGenerate(again),
+        B: () => { S.hist = []; S.trip = mk(ask && isOldtown(ask) ? localOld() : localResult(fallbackRec), 'demo'); if (!ask) S.trip.title = rec ? rec.tripTitle : '示例路线'; openTripView(S.trip); toast('这是示例路线'); } });
+      return;
+    }
     // 没排成：给示例路线兜底，不让用户白等
     S.hist = []; S.trip = mk(ask && isOldtown(ask) ? localOld() : localResult(fallbackRec), 'demo'); if (!ask) S.trip.title = rec ? rec.tripTitle : '示例路线';
     if (ask?.guideId) guidePlanned(ask.guideId);
@@ -553,9 +601,10 @@ async function edit(request) {
   editCtl = new AbortController();
   try {
     const r = await AI.run(p, { signal: editCtl.signal });
-    const j = r.json; j._raw = r.raw; j._poi = p.poi_data;
-    if (j.trip?.days?.length && !j.rejected) { S.hist.push(T.json); S.hist = S.hist.slice(-8); }
-    else { if (!j.trip?.days?.length) j.trip = T.json.trip; if (!j.places && T.json.places) j.places = T.json.places; }
+    const j = normTrip(r.json); j._raw = r.raw; j._poi = p.poi_data;
+    const okTrip = aiStopCount(j) > 0;
+    if (okTrip && !j.rejected) { S.hist.push(T.json); S.hist = S.hist.slice(-8); }
+    else { if (!okTrip) { j.trip = T.json.trip; if (!j.rejected) j.rejected = { reason: j.summary || 'Claude 这次没给出调整后的路线，原路线没动', options: [] }; } if (!j.places && T.json.places) j.places = T.json.places; }
     if (j.focus_day && j.trip?.days) T.day = Math.max(0, j.trip.days.findIndex(d => d.date === j.focus_day));
     T.json = { ...j, _suggest: T.json._suggest }; T.via = r.via; onPlan ? drawPlan() : drawTrip();
     toast(j.rejected ? (onPlan ? `这次没改：${j.rejected.reason || ''}` : '这次没改，看看上面的选项') : (j.summary || '改好了'), 3600);
@@ -571,6 +620,8 @@ $('undo').addEventListener('click', () => { if (!S.hist.length) return; S.trip.j
 async function drawMe() {
   $('apiKey').value = store.get('apiKey', ''); $('model').value = store.get('model', 'claude-opus-5-5');
   $('skillTxt').value = AI.skillText();
+  const L = store.get('lastRaw', null);
+  $('rawBox').hidden = !L; if (L) { $('rawSum').textContent = `最近一次 Claude 原始回答（${new Date(L.at).toLocaleString('zh-CN', { hour12: false })}${L.truncated ? '，被截断' : ''}）`; $('rawTxt').value = L.raw; }
   const ch = await AI.channel();
   const q = AI.hasProxy ? await AI.getQuota() : null;
   $('aiStat').textContent = { claude: '已连上 claude.ai 自带的 Claude，不需要 key', api: '用你的 API key 直接调 Claude',
@@ -1564,7 +1615,7 @@ function drawPlanDay(d, k) {
   if (ban) $('pDBan').innerHTML = `<div class="h"><img src="assets/ic-ai14-action.svg" width="14" height="14" alt=""><b>AI 判断 · 已调整</b><button id="pDBanUndo">撤销</button></div><p>${esc(P.dayBan.text)}</p>`;
   drawPlanMap(st, d.map);
   $('pTrow').hidden = !!ban;  // B-3：横幅代替当天概要
-  $('pLine').textContent = d.line || `D${k} ${d.weekday} · ${st.length} 站 · ${d.lineTail || `${a}–${b}`}`;
+  $('pLine').textContent = d.line || [`D${k} ${d.weekday}`.trim(), st.length ? `${st.length} 站` : '这天还没有站点', d.lineTail || (a && b ? `${a}–${b}` : '')].filter(Boolean).join(' · ');
   const walkMin = st.reduce((x, s) => x + (s.leg && (s.leg.mode || 'walk') === 'walk' ? +s.leg.minutes || 0 : 0), 0);
   const km = d.noWalk ? 0 : d.walk || (walkMin * 0.075).toFixed(1);
   $('pWalkWrap').hidden = !+km; $('pWalk').textContent = `步行 ${km} km`;
