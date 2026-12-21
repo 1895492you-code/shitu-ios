@@ -34,6 +34,7 @@ function render(id) {
   const scr = $(id), tab = scr.dataset.tab;
   $('tabbar').classList.toggle('off', !tab);
   document.querySelectorAll('.ti').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (id === 's-home' && typeof updBell === 'function') updBell();
   if (id === 's-mytrips') drawTrips();
   if (id === 's-me') drawMx();
   if (id === 's-dev') drawMe();
@@ -48,8 +49,20 @@ $('tabbar').addEventListener('click', e => {
 });
 
 /* ---------- 位置文字 ---------- */
+/* 位置：真实坐标（定位或搜索得到）时按直线距离算，否则用示例数据 */
+const REC_LL = { xihu: [30.255, 120.137], laocheng: [30.243, 120.172], guzhen: [30.742, 120.487], meishu: [30.236, 120.156], shiji: [30.247, 120.18], jiangbian: [30.209, 120.211], zaocan: [30.251, 120.167] };
+const locName = () => S.loc.place || S.loc.city || '杭州';
+const locWx = () => Number.isFinite(S.loc.lat) ? { name: S.loc.city || S.loc.place, lat: S.loc.lat, lon: S.loc.lon } : (S.loc.source === '定位' ? '杭州 · 西湖区' : S.loc.place);
+function recLL(r) { if (Number.isFinite(r.lat)) return { lat: r.lat, lon: r.lon }; const a = REC_LL[r.id]; return a ? { lat: a[0], lon: a[1] } : null; }
+function realKm(r) {
+  if (!Number.isFinite(S.loc.lat)) return null;
+  const ll = recLL(r); if (!ll) return null;
+  const k = SHITU_LOC.km(S.loc, ll); return k < 10 ? Math.round(k * 10) / 10 : Math.round(k);
+}
+const kmOf = r => realKm(r) ?? (D.PLACE_KM[S.loc.place] ? D.PLACE_KM[S.loc.place](r) : r.km);
 function distText(r) {
-  const L = S.loc, n = r.stops.length;
+  const L = S.loc, n = r.stops.length, rk = realKm(r);
+  if (rk != null && (!r._user || r._gen)) return `${L.source === '自选' ? `距${L.place.split(' · ').pop()}` : '距你'} ${rk} km · ${r.span} ${n} 站`;
   if (r._user) return r._gen && !r._demo && r.km ? `距你约 ${r.km} km · ${r.span} ${n} 站` : `${r.area || '拾途推荐'} · ${r._gen ? `${r.span} ${n} 站` : '点开看拾途整理'}`;
   const span = `${r.span} ${n} 站`;
   if (L.source === '自选') {
@@ -58,10 +71,10 @@ function distText(r) {
   }
   return `距你 ${r.km} km · ${span}`;
 }
-function locShort() { const L = S.loc; return L.source === '定位' ? '杭州西湖区' : L.place; }
+function locShort() { const L = S.loc; return L.source === '定位' ? L.place.replace(' · ', '') : L.place; }
 function drawLoc() {
   const L = S.loc;
-  $('homeLocText').textContent = L.source === '定位' ? '杭州 · 西湖区' : L.place;
+  $('homeLocText').textContent = L.place;
   $('homeRange').textContent = `${L.city}周边 · 2 小时车程内`;
   $('listLocText').textContent = `${{ 定位:'定位', 自选:'自选', 上次:'上次' }[L.source] || '自选'} · ${locShort()}`;
 
@@ -70,8 +83,7 @@ function drawLoc() {
 /* ---------- 天气（Open-Meteo，拿不到用示例） ---------- */
 const WX_SUNNY = t => /晴|多云/.test(t);
 function drawWx() {
-  const city = S.loc.source === '定位' ? '杭州 · 西湖区' : S.loc.place;
-  SHITU_WX.get(city).then(w => {
+  SHITU_WX.get(locWx()).then(w => {
     if (!w?.now) return;
     $('homeWx').textContent = `${w.now.text} ${w.now.t}°`;
     $('homeWxBox').classList.toggle('nosun', !WX_SUNNY(w.now.text));
@@ -148,7 +160,7 @@ setTimeout(playGreet, 200);
 function drawList() {
   $('listChips').innerHTML = D.FILTERS.map(([k, n]) => `<button class="fchip" data-f="${k}" aria-pressed="${k === S.filter}">${n}</button>`).join('');
   let list = D.RECS.filter(r => S.filter === 'all' || r.filters.includes(S.filter));
-  if (S.sort === 'dist') { const f = D.PLACE_KM[S.loc.place]; list = [...list].sort((a, b) => (f ? f(a) - f(b) : a.km - b.km)); }
+  if (S.sort === 'dist') list = [...list].sort((a, b) => kmOf(a) - kmOf(b));
   $('sortText').textContent = S.sort === 'dist' ? '按距离' : '按推荐度';
   $('listCards').innerHTML = list.map(r => `<button class="pc2c" data-r="${r.id}" aria-label="${esc(r.listTitle || r.title)}">
     <img src="${r.img}" alt=""><i class="sh"></i>
@@ -233,6 +245,7 @@ function applyGen(r, d) {
     stops: stops.map((s, i) => ({ name: String(s.name), type: String(s.type || '地点'), stay: Math.max(15, Math.round(+s.stay || 60)), leg: i ? Math.max(0, Math.round(+s.leg || 15)) : 0,
       open: s.open || '以现场为准', first: String(s.type || '从这里开始'), tip: s.tip ? { k: 'reminder', l: '提醒', t: String(s.tip) } : null, img: i ? utile(s.name) : r.img }))
   });
+  if (Number.isFinite(+d.lat) && Number.isFinite(+d.lon) && +d.lat) { r.lat = +d.lat; r.lon = +d.lon; }
   if (r.filters.includes('rain') && !r.cats.includes('rain')) r.cats.push('rain');
   r._gen = true; return r;
 }
@@ -250,7 +263,7 @@ function userRecPrompt(r) {
 地点：${e.name}
 城市或区域：${e.city || '未填，请按地点名称判断'}
 运营备注：${e.note || '无'}
-用户当前位置：${S.loc.source === '定位' ? '杭州 · 西湖区' : S.loc.place}（用来估算距离 km）
+用户当前位置：${locName()}${Number.isFinite(S.loc.lat) ? `（${S.loc.lat.toFixed(3)}, ${S.loc.lon.toFixed(3)}）` : ''}（用来估算距离 km）
 用户偏好：节奏 ${P.pace}，出行 ${P.transport}，预算 ${P.budget}
 计划日期：2026-12-26 周六
 
@@ -261,7 +274,7 @@ function userRecPrompt(r) {
 - 中文，口语化，简短。
 
 只输出一个 JSON 对象，不要代码块，不要其他文字。字段：
-{"hl":"一句话亮点，12 字内","why":"为什么推荐，60 字内","how":"怎么去，20 字内","best":"最佳时间，如 上午、傍晚","ticket":"门票，如 免费、约 ¥80、以现场为准","span":"半天 或 一天 或 两天","walk":步行公里数,"km":离用户大约多少公里,"cost":人均花费数字,"cost_note":"花费说明，20 字内","tags":["两个短标签"],"filters":["从 half day rain old 里选适用的"],"trip_title":"行程名，10 字内","along":"沿途概括，如 湖边和老街","start":"建议出发时间 HH:MM","stops":[{"name":"地名","type":"类型，6 字内","stay":停留分钟,"leg":从上一站过来的分钟（第一站写 0）,"open":"营业时间或 以现场为准","tip":"一句提示"}]}`;
+{"hl":"一句话亮点，12 字内","why":"为什么推荐，60 字内","how":"怎么去，20 字内","best":"最佳时间，如 上午、傍晚","ticket":"门票，如 免费、约 ¥80、以现场为准","span":"半天 或 一天 或 两天","walk":步行公里数,"km":离用户大约多少公里,"cost":人均花费数字,"cost_note":"花费说明，20 字内","tags":["两个短标签"],"filters":["从 half day rain old 里选适用的"],"trip_title":"行程名，10 字内","along":"沿途概括，如 湖边和老街","start":"建议出发时间 HH:MM","lat":这个地点的纬度,"lon":这个地点的经度,"stops":[{"name":"地名","type":"类型，6 字内","stay":停留分钟,"leg":从上一站过来的分钟（第一站写 0）,"open":"营业时间或 以现场为准","tip":"一句提示"}]}`;
 }
 // 照片缩到 800px 再发给 Claude
 function photoData(src) {
@@ -318,7 +331,7 @@ function poiFor(recs) {
   return { trip_dates: ['2026-12-26 周六', '2026-12-27 周日'], pois, legs_minutes: legs, note: '演示数据，营业时间和路程为预设值' };
 }
 function wxPayload() {
-  const w = SHITU_WX.cached(S.loc.source === '定位' ? '杭州' : S.loc.place);
+  const w = SHITU_WX.cached(locWx());
   if (!w) return {};
   return { weather: { source: 'Open-Meteo 实时预报', place: w.place, days: w.days.filter(d => d.date >= '2026-12-26' && d.date <= '2026-12-28').map(d => ({ date: d.date, text: d.text, min: d.min, max: d.max, rain_probability: d.pop })) } };
 }
@@ -326,7 +339,7 @@ function basePayload(task, request) {
   return {
     task, request,
     preferences: (P => ({ pace: P.pace, transport: P.transport === '步行为主' ? '步行为主 + 公共交通' : P.transport, budget: P.budget }))(prefs()),
-    location: { name: S.loc.source === '定位' ? '杭州 · 西湖区' : S.loc.place, source: S.loc.source },
+    location: { name: locName(), source: S.loc.source, ...(Number.isFinite(S.loc.lat) ? { lat: +S.loc.lat.toFixed(4), lon: +S.loc.lon.toFixed(4) } : {}) },
     today: '2026-12-20 周日',
     ...wxPayload()
   };
@@ -601,33 +614,84 @@ document.querySelectorAll('.sheet').forEach(sh => {
 function drawLocSheet() {
   const L = S.loc;
   $('locCur').hidden = S.geoOff; $('locOff').hidden = !S.geoOff;
-  const using = L.source === '定位';
+  const using = L.source === '定位', last = store.get('geoLast', null);
+  $('locCurName').textContent = using ? L.place : (last?.place || '定位当前位置');
+  $('locCurSub').textContent = using || last ? '当前位置 · 推荐和距离按这里算' : '点一下获取你现在的位置';
+  { const ln = (last?.place || '杭州').split(' · ')[0]; $('lastCity').textContent = ln; $('keepLast').textContent = `继续用${ln}`; }
   $('locUsing').classList.toggle('idle', !using);
   $('locUsing').innerHTML = using ? '<img src="assets/ic-check13-blue.svg" width="13" height="13" alt="">使用中' : '切回定位';
   const histSel = S.geoOff && L.source !== '自选' ? '杭州' : (L.source === '自选' ? L.place : '');
-  $('locHist').innerHTML = D.CITIES_HIST.map(c => `<button data-city="${c}" aria-pressed="${c === histSel}">${c}</button>`).join('');
+  const hist = [...new Set([...(store.get('locHist', []) || []).map(h => h.place), ...D.CITIES_HIST])].slice(0, 6);
+  $('locHist').innerHTML = hist.map(c => `<button data-city="${esc(c)}" aria-pressed="${c === histSel}">${esc(c)}</button>`).join('');
   $('locHot').innerHTML = D.CITIES_HOT.map(c => `<button data-city="${c}" aria-pressed="${L.source === '自选' && c === L.place}">${c}</button>`).join('');
-  $('locInput').value = '';
+  $('locInput').value = ''; $('locRes').innerHTML = ''; $('locRes').hidden = true;
 }
 async function openLoc() {
   if (!S.geoOff && navigator.permissions?.query) { try { const p = await navigator.permissions.query({ name: 'geolocation' }); if (p.state === 'denied') S.geoOff = true; } catch {} }
   drawLocSheet(); sheet('locSheet');
 }
-function setPlace(place) {
+function locDone(msg) { saveLoc(); UORDER = null; drawLoc(); closeSheet(); if (msg) toast(msg, 3200); }
+const farFromDemo = ll => ll && SHITU_LOC.km(ll, { lat: 30.25, lon: 120.16 }) > 150;
+function setPlace(place, hit) {
+  if (hit && Number.isFinite(hit.lat)) {
+    S.loc = { source: '自选', place, city: hit.city || place, lat: hit.lat, lon: hit.lon };
+    const h = (store.get('locHist', []) || []).filter(x => x.place !== place); h.unshift({ place, lat: hit.lat, lon: hit.lon, city: S.loc.city }); store.set('locHist', h.slice(0, 4));
+    locDone(farFromDemo(hit) ? `已切到${place}。示例推荐都在杭州周边，距离会比较远` : `推荐和距离按「${place}」算`);
+    return;
+  }
   const city = /杭州|西湖|东站|滨江|上城|莫干山/.test(place) ? '杭州' : place.replace(/(市|站)$/, '');
-  S.loc = { source: '自选', place, city }; saveLoc(); drawLoc(); closeSheet();
-  toast(city === '杭州' ? `推荐和距离按「${place}」算` : `已切到${place}。示例数据只有杭州周边，推荐先不变`, 3200);
+  S.loc = { source: '自选', place, city };
+  locDone(city === '杭州' ? `推荐和距离按「${place}」算` : `已切到${place}。示例数据只有杭州周边，推荐先不变`);
 }
-$('locSheet').addEventListener('click', e => { const b = e.target.closest('[data-city]'); if (b) setPlace(b.dataset.city); });
-$('locSearch').addEventListener('submit', e => { e.preventDefault(); const v = $('locInput').value.trim(); if (v) setPlace(v); });
-$('locCur').addEventListener('click', () => { S.loc = { source: '定位', place: '杭州 · 西湖区', city: '杭州' }; saveLoc(); drawLoc(); closeSheet(); });
-$('keepLast').addEventListener('click', () => { S.loc = { source: '上次', place: '杭州', city: '杭州' }; saveLoc(); drawLoc(); closeSheet(); });
-$('enableGeo').addEventListener('click', () => {
-  if (!navigator.geolocation) { toast('这个浏览器不支持定位'); return; }
-  navigator.geolocation.getCurrentPosition(
-    () => { S.geoOff = false; S.loc = { source: '定位', place: '杭州 · 西湖区', city: '杭州' }; saveLoc(); drawLoc(); closeSheet(); toast('已开启定位'); },
-    () => toast('没拿到定位权限，可以在 iPhone「设置 → 隐私 → 定位服务」里打开', 3600), { timeout: 8000 });
+// 点城市：先查坐标（拿得到就按真实距离算），查不到按名称
+async function pickCity(name) {
+  const saved = (store.get('locHist', []) || []).find(h => h.place === name);
+  if (saved) return setPlace(name, saved);
+  const res = await SHITU_LOC.search(name);
+  setPlace(name, res && res[0]);
+}
+$('locSheet').addEventListener('click', e => {
+  const b = e.target.closest('[data-city]'); if (b) { pickCity(b.dataset.city); return; }
+  const r = e.target.closest('[data-res]'); if (r) { const h = LOCRES[+r.dataset.res]; setPlace(!h.city || h.name.replace(/市$/, '') === h.city ? h.name.replace(/市$/, '') : `${h.city} · ${h.name}`, h); }
 });
+let LOCRES = [], locT = 0, locQ = '';
+async function locSearch(q, submit) {
+  q = q.trim(); locQ = q;
+  if (!q) { $('locRes').hidden = true; $('locRes').innerHTML = ''; return; }
+  $('locRes').hidden = false; $('locRes').innerHTML = '<p class="lrnote">正在搜索…</p>';
+  const res = await SHITU_LOC.search(q);
+  if (q !== locQ) return;
+  if (res === null) {  // 网络不通（比如在 claude.ai 里打开）
+    if (submit) setPlace(q);
+    else $('locRes').innerHTML = '<p class="lrnote">现在连不上地点搜索，按回车直接用这个名字</p>';
+    return;
+  }
+  LOCRES = res;
+  $('locRes').innerHTML = res.length ? res.map((h, i) => `<button class="lres" data-res="${i}"><img src="assets/ic-pin16.svg" width="16" height="16" alt=""><span><b>${esc(h.name)}</b><small>${esc(h.sub || h.city || '')}</small></span></button>`).join('')
+    : '<p class="lrnote">没找到这个地方，换个说法试试，比如「莫干山」「苏州」</p>';
+  if (submit && res.length === 1) setPlace(res[0].name, res[0]);
+}
+$('locInput').addEventListener('input', e => { clearTimeout(locT); const v = e.target.value; locT = setTimeout(() => locSearch(v), 400); });
+$('locSearch').addEventListener('submit', e => { e.preventDefault(); clearTimeout(locT); const v = $('locInput').value.trim(); if (v) locSearch(v, true); });
+// 定位：浏览器定位 → 反查地名
+async function useGeo() {
+  const b = $('locCur'); if (b.classList.contains('busy')) return;
+  b.classList.add('busy'); $('locCurSub').textContent = '正在定位…';
+  try {
+    const ll = await SHITU_LOC.locate();
+    const nm = await SHITU_LOC.reverse(ll.lat, ll.lon);
+    const place = nm?.place || '当前位置', city = nm?.city || '当前位置';
+    S.geoOff = false; S.loc = { source: '定位', place, city, lat: ll.lat, lon: ll.lon };
+    store.set('geoLast', { place, city, lat: ll.lat, lon: ll.lon });
+    locDone(nm ? (farFromDemo(ll) ? `已定位到${place}。示例推荐都在杭州周边，距离会比较远` : `已定位到${place}`) : '已定位，暂时查不到地名');
+  } catch (err) {
+    if (/权限/.test(err.message)) { S.geoOff = true; drawLocSheet(); }
+    toast(err.message, 3600);
+  } finally { b.classList.remove('busy'); }
+}
+$('locCur').addEventListener('click', useGeo);
+$('keepLast').addEventListener('click', () => { const l = store.get('geoLast', null); S.loc = l ? { source: '上次', ...l } : { source: '上次', place: '杭州', city: '杭州' }; locDone(); });
+$('enableGeo').addEventListener('click', () => { S.geoOff = false; drawLocSheet(); useGeo(); });
 
 /* ================= 803 · 交给拾途（A-1 / A-1a / A-1e / A-1f） ================= */
 const COND = {
@@ -1245,7 +1309,7 @@ $('rList').addEventListener('click', e => {
   if (e.target.closest('#rMore')) { S.gres.more = true; drawRes(); return; }
   const qb = e.target.closest('[data-q]'); if (qb) { openQSheet(g, false, true); return; }
   const ev = e.target.closest('[data-ev]'); if (ev) { const [pid, fi] = ev.dataset.ev.split(':'); openEv(g.res.places.find(x => x.id === pid), +fi); return; }
-  const lb = e.target.closest('[data-loc]'); if (lb) { openLoc(g, g.res.places.find(p => p.id === lb.dataset.loc)); return; }
+  const lb = e.target.closest('[data-loc]'); if (lb) { openIsl(g, g.res.places.find(p => p.id === lb.dataset.loc)); return; }
   const mv = e.target.closest('[data-mv]');
   if (!mv) { const row = e.target.closest('[data-row]'); if (!row || e.target.closest('button')) return;  // 卡片点开详情（规范 A-2：市集 → A-3，面包 → A-5）
     const p = g.res.places.find(x => x.id === row.dataset.row), q = qOf(g, p.id), fi = (p.facts || []).findIndex(f => f.evidence?.length);
@@ -1308,7 +1372,7 @@ $('evSheet').addEventListener('click', e => {
 });
 /* A-2g 确认位置 */
 let locFor = null;
-function openLoc(g, p) {
+function openIsl(g, p) {
   locFor = p; $('islQ').textContent = `你说的是哪处${p.name}？`;
   const cs = p.location_candidates || [];
   $('islList').innerHTML = cs.length ? cs.map((c, i) => `<button class="lopt" data-li="${i}">${c.img && c.img.startsWith('collage:') ? `<i class="cg cg-${c.img.slice(8)}"></i>` : c.img === 'assets/hero-xihu.jpg' ? '<i class="boat"></i>' : `<i style="background:url(${esc(c.img || picFor(p.name))}) center/cover"></i>`}<span><b>${esc(c.name)}</b><small>${esc(c.note || '')}</small></span><em>选这里</em></button>`).join('')
@@ -2138,6 +2202,7 @@ function ntRender(x) {
   }
   return `<button class="ntit ntrec" data-nt-id="rec" data-na="rec"><img src="${esc(x.r.img)}" alt=""><div class="bd"><div class="tt"><b>新推荐：${esc(x.r.title)}</b></div><p>${esc((x.r.tag || '清晨散步'))} · 距你 ${x.r.km} km · 昨天</p></div>${x.unread ? '<i class="ntdot" aria-label="未读"></i>' : ''}</button>`;
 }
+function updBell() { try { $('bellDot').hidden = !ntItems().some(x => x.unread); } catch {} }
 function drawNoti() {
   const all = ntItems(), f = S.ntTab;
   document.querySelectorAll('#ntTabs [data-nt]').forEach(b => b.setAttribute('aria-selected', b.dataset.nt === f));
@@ -2347,7 +2412,7 @@ function bgSet(scr, y, pull = 0) {
     }
   });
 }
-document.querySelectorAll('.scr').forEach(scr => bgLayers(scr).forEach(el => el.classList.add('bgfix')));
+document.querySelectorAll('.scr').forEach(scr => { const l = bgLayers(scr); l.forEach(el => el.classList.add('bgfix')); if (l.length) scr.classList.add('hasbg'); });
 
 /* ---------- 下拉刷新（中间内容区下拉，顶栏不动，iOS 系统样式菊花） ---------- */
 (() => {
@@ -2397,6 +2462,7 @@ document.querySelectorAll('.scr').forEach(scr => bgLayers(scr).forEach(el => el.
 
 /* ---------- 启动 ---------- */
 drawLoc();
+updBell();
 render('s-home');
 AI.channel();
 })();

@@ -29,7 +29,7 @@
       </button>
       <i class="vsep"></i>
       <span class="weather" id="homeWxBox"><svg class="sun" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><g class="rays" stroke="#FFD25E" stroke-width="1.73571" stroke-linecap="round"><path d="M9 1.5V3.375M9 14.625V16.5M1.5 9H3.375M14.625 9H16.5M3.675 3.675L5.025 5.025M12.975 12.975L14.325 14.325M3.675 14.325L5.025 12.975M12.975 5.025L14.325 3.675"/></g><circle cx="9" cy="9" r="3.375" fill="#FFD25E"/></svg><span id="homeWx">晴 18°</span></span>
-      <button class="bell" id="bell" aria-label="通知"><img src="assets/btn-bell40.svg" width="40" height="40" alt=""></button>
+      <button class="bell" id="bell" aria-label="通知"><img src="assets/btn-bell40.svg" width="40" height="40" alt=""><i class="bdot" id="bellDot" aria-label="有未读通知"></i></button>
     </header>
     <h1 class="greet">这周末，<br>想去哪里<span class="zz">走走<img class="ul" src="assets/deco-underline.svg" alt=""></span>？
       <i class="hs hs1"></i><i class="hs hs2"></i><i class="hs hs3"></i></h1>
@@ -561,10 +561,11 @@
   <div class="shtop"><h2>从哪里出发？ <span class="deco" style="width:46px;height:23px"><i class="cb"><img src="assets/deco-contrail-sheet.svg" alt=""></i><i class="pb"><img src="assets/deco-plane-sheet.svg" alt=""></i></span></h2>
     <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x18.svg" width="18" height="18" alt=""></button></div>
   <form class="search" id="locSearch"><img src="assets/ic-search18.svg" width="18" height="18" alt=""><input id="locInput" placeholder="搜城市、景区或地址，如莫干山" enterkeyhint="search" aria-label="搜城市或地址"></form>
+  <div class="locres" id="locRes" hidden></div>
   <!-- L-1：定位已开启 -->
   <button class="cur" id="locCur">
     <span class="pin40"><img src="assets/ic-pin20-white.svg" width="20" height="20" alt=""></span>
-    <span class="curt"><b>杭州 · 西湖区</b><small>当前位置 · 推荐和距离按这里算</small></span>
+    <span class="curt"><b id="locCurName">杭州 · 西湖区</b><small id="locCurSub">当前位置 · 推荐和距离按这里算</small></span>
     <span class="using" id="locUsing"><img src="assets/ic-check13-blue.svg" width="13" height="13" alt="">使用中</span>
   </button>
   <!-- L-2：定位未开启 -->
@@ -719,6 +720,7 @@
 <script src="recs/recs.js"></script>
 <script src="recs-db.js"></script>
 <script src="weather.js"></script>
+<script src="loc.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

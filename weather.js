@@ -15,6 +15,10 @@ window.SHITU_WX = (() => {
     : c <= 77 || c === 85 || c === 86 ? '雪' : c <= 99 ? '雷阵雨' : '—';
   const rainy = c => c >= 51 && c !== 71 && c !== 73 && c !== 75 && c !== 77 && c !== 85 && c !== 86;
   const coord = place => {
+    if (place && typeof place === 'object') {  // { name, lat, lon }：真实位置
+      if (Number.isFinite(place.lat)) return { name: `${place.name || '当前位置'}@${place.lat.toFixed(2)},${place.lon.toFixed(2)}`, ll: [place.lat, place.lon] };
+      place = place.name;
+    }
     const parts = String(place || '').split(/\s*·\s*|\s+/).filter(Boolean).reverse();
     for (const p of parts) { const k = Object.keys(GEO).find(k => p.includes(k)); if (k) return { name: k, ll: GEO[k] }; }
     return { name: '杭州', ll: GEO.杭州 };
@@ -34,7 +38,7 @@ window.SHITU_WX = (() => {
     try {
       const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status);
       const j = await r.json(), d = j.daily || {};
-      const data = { place: name,
+      const data = { place: name.split("@")[0],
         now: j.current ? { t: Math.round(j.current.temperature_2m), code: j.current.weather_code, text: TEXT(j.current.weather_code), wind: j.current.wind_speed_10m } : null,
         days: (d.time || []).map((date, i) => ({ date, code: d.weather_code[i], text: TEXT(d.weather_code[i]), rain: rainy(d.weather_code[i]),
           max: Math.round(d.temperature_2m_max[i]), min: Math.round(d.temperature_2m_min[i]), pop: d.precipitation_probability_max?.[i] ?? null, wind: d.wind_speed_10m_max?.[i] ?? null })) };

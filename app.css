@@ -1207,8 +1207,8 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 .scr{overscroll-behavior-y:contain}
 .pin{position:fixed!important;left:0;right:0;top:var(--st)!important;max-width:430px;margin:0 auto!important;height:44px;z-index:5;transition:background-color .18s,box-shadow .18s}
 .pin::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--st);background:inherit;pointer-events:none}
-.scr.solid .pin,.scr.pulling .pin,.scr.ptrback .pin{background:#fff;box-shadow:0 1px 0 var(--line)}
-.scr.solid .pin .cbtn,.scr.pulling .pin .cbtn,.scr.ptrback .pin .cbtn{background:var(--subtle)}
+.scr.solid .pin,.scr.pulling:not(.hasbg) .pin,.scr.ptrback:not(.hasbg) .pin{background:#fff;box-shadow:0 1px 0 var(--line)}
+.scr.solid .pin .cbtn,.scr.pulling:not(.hasbg) .pin .cbtn,.scr.ptrback:not(.hasbg) .pin .cbtn{background:var(--subtle)}
 #s-home.solid .pin .loc,#s-home.solid .pin .weather{color:var(--ink)}
 .pinpad{flex:none}
 /* 下拉刷新：iOS 系统样式的菊花 */
@@ -1221,3 +1221,15 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 .bgfix{will-change:transform}
 .pulling .bgfix{transition:none}
 .ptrback .bgfix{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.pulling .cover,.ptrback .cover{overflow:visible}
+/* L-1 搜索结果 */
+.locres{margin-top:8px;border-radius:18px;background:#fff;border:1px solid var(--line);max-height:264px;overflow-y:auto;overscroll-behavior:contain}
+.lres{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;text-align:left;border-top:1px solid var(--line)}
+.lres:first-child{border-top:0}
+.lres img{flex:none}
+.lres span{display:flex;flex-direction:column;min-width:0}
+.lres b{font-size:15px;line-height:22px;font-weight:500}
+.lres small{font-size:12px;line-height:18px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrnote{padding:14px 16px;font-size:13px;line-height:20px;color:var(--sec)}
+.cur.busy{opacity:.7}
+.bell .bdot{position:absolute;left:23.5px;top:12.5px;width:7px;height:7px;border-radius:50%;background:#FF7A59;box-shadow:0 0 0 1.5px #fff}
