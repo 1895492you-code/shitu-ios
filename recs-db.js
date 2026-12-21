@@ -29,5 +29,25 @@ window.SHITU_RECDB = (() => {
     const local = await get('list');
     return Array.isArray(local) ? { list: local, from: 'local' } : { list: fileList(), from: 'file' };
   }
-  return { get, set, del, current, fileList };
+  /** 推荐详情的提示词（App 现场生成和后台预先生成共用） */
+  function prompt(e) {
+  return `你是拾途 App 的推荐编辑。运营往推荐库里放了一个地点（附上了照片），请按地点名称为 App 的推荐详情页写内容。
+
+地点：${e.name}
+城市或区域：${e.city || '未填，请按地点名称判断'}
+运营备注：${e.note || '无'}
+计划日期：2026-12-26 周六
+
+要求：
+- 只写有把握的真实信息。营业时间、门票拿不准就写「以现场为准」，不要编具体价格和电话。
+- stops 写 3 到 4 站：第一站就是这个地点本身，其余是附近步行或短途能到、真实存在的地方，按顺路排。
+- 如果照片和地点名称明显对不上，在 why 里提一句。
+- 中文，口语化，简短。
+
+只输出一个 JSON 对象，不要代码块，不要其他文字。字段：
+{"hl":"一句话亮点，12 字内","why":"为什么推荐，60 字内","how":"怎么去，20 字内","best":"最佳时间，如 上午、傍晚","ticket":"门票，如 免费、约 ¥80、以现场为准","span":"半天 或 一天 或 两天","walk":步行公里数,"cost":人均花费数字,"cost_note":"花费说明，20 字内","tags":["两个短标签"],"filters":["从 half day rain old 里选适用的"],"trip_title":"行程名，10 字内","along":"沿途概括，如 湖边和老街","start":"建议出发时间 HH:MM","lat":这个地点的纬度,"lon":这个地点的经度,"stops":[{"name":"地名","type":"类型，6 字内","stay":停留分钟,"leg":从上一站过来的分钟（第一站写 0）,"open":"营业时间或 以现场为准","tip":"一句提示"}]}`;
+  }
+  /** 资料签名：名称、城市、备注改了，预先生成的详情就该重新生成 */
+  const sig = e => [e.name || '', e.city || '', e.note || ''].join('|');
+  return { get, set, del, current, fileList, prompt, sig };
 })();

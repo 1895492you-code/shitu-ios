@@ -228,6 +228,8 @@ function userRec(e, i) {
     wx: ['14°', '周六 · 多云'], why: '', how: '整理中', best: '整理中', ticket: '整理中', walk: '—', costNote: '', sum: '',
     along: '', start: '09:30', mode: 'walk', stops: [{ name, img: e.photo, type: '目的地', stay: 120, leg: 0, open: '以现场为准' }] };
   r.why = `拾途正在根据「${name}」整理介绍、玩法和顺路的几站…`;
+  // 后台预先生成过详情：直接用，不需要连 Claude，也不扣次数
+  if (e.detail && typeof e.detail === 'object') { try { applyGen(r, e.detail); r._pre = true; return r; } catch {} }
   const g = store.get(ukey(e), null);
   if (g && g.sig === usig(e)) applyGen(r, g.data);
   return r;
@@ -257,24 +259,7 @@ function demoGen(r) {
     cost_note: '示例内容，连上 Claude 后生成', trip_title: e.name + '半日', start: '09:30',
     stops: [{ name: e.name, type: '目的地', stay: 150, leg: 0, open: '以现场为准', tip: '示例内容' }] };
 }
-function userRecPrompt(r) {
-  const e = r._src;
-  return `你是拾途 App 的推荐编辑。运营往推荐库里放了一个地点（附上了照片），请按地点名称为 App 的推荐详情页写内容。
-
-地点：${e.name}
-城市或区域：${e.city || '未填，请按地点名称判断'}
-运营备注：${e.note || '无'}
-计划日期：2026-12-26 周六
-
-要求：
-- 只写有把握的真实信息。营业时间、门票拿不准就写「以现场为准」，不要编具体价格和电话。
-- stops 写 3 到 4 站：第一站就是这个地点本身，其余是附近步行或短途能到、真实存在的地方，按顺路排。
-- 如果照片和地点名称明显对不上，在 why 里提一句。
-- 中文，口语化，简短。
-
-只输出一个 JSON 对象，不要代码块，不要其他文字。字段：
-{"hl":"一句话亮点，12 字内","why":"为什么推荐，60 字内","how":"怎么去，20 字内","best":"最佳时间，如 上午、傍晚","ticket":"门票，如 免费、约 ¥80、以现场为准","span":"半天 或 一天 或 两天","walk":步行公里数,"cost":人均花费数字,"cost_note":"花费说明，20 字内","tags":["两个短标签"],"filters":["从 half day rain old 里选适用的"],"trip_title":"行程名，10 字内","along":"沿途概括，如 湖边和老街","start":"建议出发时间 HH:MM","lat":这个地点的纬度,"lon":这个地点的经度,"stops":[{"name":"地名","type":"类型，6 字内","stay":停留分钟,"leg":从上一站过来的分钟（第一站写 0）,"open":"营业时间或 以现场为准","tip":"一句提示"}]}`;
-}
+function userRecPrompt(r) { return SHITU_RECDB.prompt(r._src); }
 // 照片缩到 800px 再发给 Claude
 function photoData(src) {
   return new Promise(ok => {
@@ -415,7 +400,8 @@ function progress(p) {
 }
 $('runClose').addEventListener('click', () => { ctl?.abort(); });
 
-async function generate({ rec, request, src = '', ask }) {
+function generate(o) { aiGate('先看示例', () => runGenerate(o)); }
+async function runGenerate({ rec, request, src = '', ask }) {
   agentNote();
   const ch = await AI.channel();
   const n = rec ? rec.stops.length : 0;
@@ -445,7 +431,7 @@ async function generate({ rec, request, src = '', ask }) {
     if (ch === 'demo') {
       await new Promise((ok, no) => { const t = setTimeout(ok, 2700); ctl.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('', 'AbortError')); }); });
       j = ask?.guideId === 'g-oldnorth' ? JSON.parse(JSON.stringify(D.OLDNORTH_TRIP)) : ask && isOldtown(ask) ? localOld() : localResult(fallbackRec, rec ? null : `按「${request || ask.req}」先用示例路线排了 ${fallbackRec.stops.length} 站`);
-      toast(await demoHint('先用示例路线'), 4200);
+      toast('这是示例路线，配好 key 后会按你的需求排', 3200);
     } else {
       const payload = rec ? recPayload(rec) : ask ? askPlanPayload(ask) : askPayload(request, src);
       const r = await AI.run(payload, { signal: ctl.signal, onText: t => { got = t.length; }, images: ask ? askImages(ask) : [] });
@@ -557,7 +543,7 @@ document.addEventListener('click', e => {
 let editCtl = null;
 async function edit(request) {
   const T = S.trip; if (!T) return null;
-  if (await AI.channel() === 'demo') { toast(await demoHint('一句话修改要连上 Claude'), 4200); return null; }
+  if (await AI.channel() === 'demo') { aiGate(null); return null; }
   const p = basePayload('edit', request);
   p.trip = T.json.trip || null; p.places = T.json.places || null; p.poi_data = T.json._poi || poiFor([recById(T.recId)]);
   if (S.answers.length) p.user_choices = S.answers;
@@ -632,6 +618,19 @@ function drawLocSheet() {
 async function openLoc() {
   if (!S.geoOff && navigator.permissions?.query) { try { const p = await navigator.permissions.query({ name: 'geolocation' }); if (p.state === 'denied') S.geoOff = true; } catch {} }
   drawLocSheet(); sheet('locSheet');
+}
+// 没有可用的 AI 通道（不在 claude.ai、没填 key、没有免费额度）时，先提示去配置；b 为 null 表示没有示例可看
+async function aiGate(b, go) {
+  if (await AI.channel() !== 'demo') { go?.(); return; }
+  const used = AI.hasProxy && await AI.why() === 'quota';
+  clearTimeout(toastT); $('toast').classList.remove('on');
+  openCf({ t: used ? '免费次数用完了' : '还没配置 AI 接口',
+    d: (used ? '拾途提供的免费次数已经用完。' : '交给拾途要连上 Claude，才能按你的需求整理和排路线。')
+      + '\n在「关于拾途 → AI 接口」填你自己的 Anthropic key 就能用，key 只存在这台手机；在 claude.ai 里打开也不用填。'
+      + (b ? '\n不想配置的话，可以先看示例效果。' : ''),
+    cards: '', a: '去配置', b: b || '先不改',
+    A: () => { drawMe(); show('s-dev'); $('s-dev').scrollTop = 0; setTimeout(() => $('apiKey').focus(), 350); },
+    B: () => go?.() });
 }
 async function demoHint(what) {
   if (AI.hasProxy && await AI.why() === 'quota') return `免费次数用完了，${what}。在「我的 → 关于拾途 → AI 接口」填自己的 Anthropic key 就能继续用`;
@@ -883,7 +882,7 @@ $('pSkip').addEventListener('click', () => { if (pasteFor) pasteFor.skip = true;
 /* 交给拾途排 / 整理 */
 $('aGo').addEventListener('click', () => {
   const st = askState(); if ($('aGo').disabled) return;
-  if (!st.req) { startOrg(); return; }
+  if (!st.req) { aiGate('先看示例', () => startOrg()); return; }
   S.answers = []; $('askHint').textContent = st.req;
   generate({ ask: { ...st } });
 });

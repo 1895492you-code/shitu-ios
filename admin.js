@@ -15,10 +15,10 @@ const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).s
 async function load() {
   const c = await DB.current(); list = c.list; from = c.from;
   removed = (await DB.get('removed')) || [];
-  draw();
+  draw(); aiStat();
 }
 async function save() {
-  try { await DB.set('list', list); await DB.set('removed', removed); from = 'local'; draw(); return true; }
+  try { await DB.set('list', list); await DB.set('removed', removed); from = 'local'; draw(); aiStat(); return true; }
   catch (e) { toast('存不进本机：' + (e.message || e) + '。可能是浏览器无痕模式或空间满了', 4200); return false; }
 }
 
@@ -108,15 +108,25 @@ function draw() {
   $('cnt').textContent = `${list.length} 条 · 首页每次随机挑最多 8 条`;
   $('list').innerHTML = list.map((e, i) => `<div class="it${edit === e.id ? ' edit' : ''}">
     <img src="${esc(e.photo)}" alt="">
-    <div><b>${esc(e.name)}${e.pending ? '<span class="bd">照片未发布</span>' : ''}</b>
+    <div><b>${esc(e.name)}${e.pending ? '<span class="bd">照片未发布</span>' : ''}${detBadge(e)}</b>
       <small>${esc([e.city, (e.tags || []).join('、')].filter(Boolean).join(' · ') || '只在「全部」里')}</small>
       ${e.note ? `<small>${esc(e.note)}</small>` : ''}</div>
-    <div class="ops"><button data-up="${i}" aria-label="上移" ${i ? '' : 'disabled'}>↑</button><button data-ed="${e.id}">修改</button><button data-del="${e.id}">删除</button></div>
+    <div class="ops"><button data-up="${i}" aria-label="上移" ${i ? '' : 'disabled'}>↑</button><button data-ed="${e.id}">修改</button><button data-del="${e.id}">删除</button>${genBtn(e)}</div>
+    ${openDet === e.id && e.detail ? detForm(e) : ''}
   </div>`).join('') || '<p class="empty">还没有推荐。上面加一条，首页就会显示；一条都没有时首页用内置示例。</p>';
 }
 $('list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.ed) return startEdit(b.dataset.ed);
+  if (b.dataset.gen) return genOne(list.find(x => x.id === b.dataset.gen));
+  if (b.dataset.det) { openDet = openDet === b.dataset.det ? null : b.dataset.det; draw(); return; }
+  if (b.dataset.dsave) return saveDet(b.dataset.dsave);
+  if (b.dataset.dregen) return genOne(list.find(x => x.id === b.dataset.dregen), true);
+  if (b.dataset.ddel) {
+    const e = list.find(x => x.id === b.dataset.ddel);
+    if (!arm(b, 'dd' + e.id, '再点删掉')) return;
+    delete e.detail; delete e.dsig; openDet = null; if (await save()) toast('已删掉预先生成的详情，App 会改成现场生成');
+  }
   if (b.dataset.up) { const i = +b.dataset.up; [list[i - 1], list[i]] = [list[i], list[i - 1]]; await save(); return; }
   if (b.dataset.del) {
     const e = list.find(x => x.id === b.dataset.del);
@@ -127,12 +137,111 @@ $('list').addEventListener('click', async ev => {
   }
 });
 
+/* ---------- 预先生成详情 ---------- */
+// 用当前能用的 AI 通道（claude.ai 里是订阅自带的 Claude，Pages / 本地用填好的 key）生成，存进清单，发布后 App 直接用
+const AI = window.ShituAI;
+let openDet = null, busy = new Set(), batch = false;
+const stale = e => e.detail && e.dsig !== DB.sig(e);
+function detBadge(e) {
+  if (busy.has(e.id)) return '<span class="bd">生成中…</span>';
+  if (!e.detail) return '';
+  return stale(e) ? '<span class="bd old">资料改过，建议重新生成</span>' : '<span class="bd ok">详情已生成</span>';
+}
+function genBtn(e) {
+  if (busy.has(e.id)) return '<button disabled>生成中…</button>';
+  return e.detail ? `<button data-det="${e.id}">${openDet === e.id ? '收起详情' : '看 / 改详情'}</button>` : `<button class="gen" data-gen="${e.id}">生成详情</button>`;
+}
+const STOP_HINT = '每行一站：名称 | 类型 | 停留分钟 | 从上一站过来的分钟 | 营业时间 | 提示';
+const stopLines = d => (d.stops || []).map(x => [x.name, x.type, x.stay, x.leg, x.open, x.tip].map(v => String(v ?? '').replace(/\|/g, '／')).join(' | ')).join('\n');
+function detForm(e) {
+  const d = e.detail, v = k => esc(d[k] ?? ''), f = (k, l) => `<label>${l}<input type="text" data-k="${k}" value="${v(k)}"></label>`;
+  return `<div class="det" data-form="${e.id}">
+    <p class="hd">App 打开这条推荐时直接显示下面的内容，不需要连 Claude。改完点「保存」，再到下面发布。</p>
+    ${f('hl', '一句话亮点')}
+    <label>为什么推荐<textarea data-k="why" rows="3">${v('why')}</textarea></label>
+    <div class="two">${f('how', '怎么去')}${f('best', '最佳时间')}</div>
+    <div class="two">${f('ticket', '门票')}<label>时长<select data-k="span">${['半天', '一天', '两天'].map(x => `<option${d.span === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div>
+    <div class="two">${f('cost', '人均花费（元）')}${f('walk', '步行公里')}</div>
+    ${f('cost_note', '花费说明')}
+    <div class="two">${f('trip_title', '行程名')}${f('start', '出发时间')}</div>
+    <label>顺路几站 <i>${STOP_HINT}</i><textarea class="stops" data-k="stops">${esc(stopLines(d))}</textarea></label>
+    <div class="row"><button class="btn" data-dsave="${e.id}">保存</button><button class="btn ghost" data-dregen="${e.id}">重新生成</button><button class="btn danger" data-ddel="${e.id}">删掉详情</button></div>
+  </div>`;
+}
+async function saveDet(id) {
+  const e = list.find(x => x.id === id), box = document.querySelector(`[data-form="${id}"]`); if (!e || !box) return;
+  const d = { ...e.detail };
+  box.querySelectorAll('[data-k]').forEach(el => {
+    const k = el.dataset.k, val = el.value.trim();
+    if (k === 'stops') {
+      const st = val.split('\n').map(l => l.split('|').map(x => x.trim())).filter(a => a[0]).map(([name, type, stay, leg, open, tip], i) =>
+        ({ name, type: type || '地点', stay: Math.max(15, Math.round(+stay) || 60), leg: i ? Math.max(0, Math.round(+leg) || 15) : 0, open: open || '以现场为准', tip: tip || '' }));
+      if (st.length) d.stops = st;
+    } else if (k === 'cost' || k === 'walk') d[k] = +val || 0;
+    else d[k] = val;
+  });
+  if (!d.stops?.length) return toast('至少留一站');
+  e.detail = d; e.dsig = DB.sig(e);
+  if (await save()) toast('详情已保存到本机，发布后 App 就用这一版');
+}
+// 照片缩到 800px 再发给 Claude（和 App 现场生成一致）
+function small(src) {
+  return new Promise(ok => {
+    if (!src) return ok([]);
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { try { const k = Math.min(1, 800 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      ok([c.toDataURL('image/jpeg', 0.82)]); } catch { ok([]); } };
+    im.onerror = () => ok([]); im.src = src;
+  });
+}
+async function genOne(e, again) {
+  if (!e || busy.has(e.id)) return false;
+  if (!AI || await AI.channel() === 'demo') { noAi(); return false; }
+  busy.add(e.id); draw();
+  let ok = false;
+  try {
+    const out = await AI.ask(DB.prompt(e), { images: await small(e.photo), kind: 'rec' });
+    if (!out) { noAi(); }
+    else if (!out.json || !Array.isArray(out.json.stops) || !out.json.stops.length) toast(`「${e.name}」生成的内容不完整，再试一次`, 3600);
+    else { e.detail = out.json; e.dsig = DB.sig(e); openDet = batch ? openDet : e.id; ok = true; }
+  } catch (err) { toast(`「${e.name}」没生成成功：${err.message || err}`, 4200); }
+  busy.delete(e.id);
+  if (ok) { await save(); if (!batch) toast(again ? `已重新生成「${e.name}」` : `「${e.name}」的详情生成好了，可以直接改`); } else draw();
+  aiStat();
+  return ok;
+}
+function noAi() {
+  toast(AI?.hasProxy ? '没有可用的 AI 通道。填自己的 key，或在 claude.ai 里打开后台' : '还没连上 Claude：在 claude.ai 里打开后台，或在上面填 Anthropic key', 4200);
+  $('aiKeyRow').hidden = false; $('aiKey').focus();
+}
+async function aiStat() {
+  const ch = AI ? await AI.channel() : 'demo', todo = list.filter(e => !e.detail || stale(e)).length, done = list.filter(e => e.detail && !stale(e)).length;
+  $('aiStat').innerHTML = ({ claude: '<b>用 claude.ai 订阅自带的 Claude 生成</b>，不需要 key。',
+    api: '<b>用你填的 Anthropic key 生成</b>（只存在这台设备）。',
+    proxy: '<b>用免费额度代理生成</b>。',
+    demo: '<b>还没连上 Claude。</b>在 claude.ai 里打开后台可以直接用订阅生成；在网站或本地打开要先填 key。' }[ch])
+    + ` 已生成 ${done} / ${list.length} 条。生成好的详情随清单一起发布，App 打开就有，不用再连 Claude。`;
+  $('aiKeyRow').hidden = ch !== 'demo' && ch !== 'api';
+  $('aiKey').value = AI?.store.get('apiKey', '') || '';
+  const g = $('genAll'); g.hidden = !todo || ch === 'demo'; g.disabled = batch;
+  g.textContent = batch ? '正在生成…' : `生成没有详情的 ${todo} 条`;
+}
+$('aiKey').addEventListener('change', () => { AI.store.set('apiKey', $('aiKey').value.trim()); toast($('aiKey').value.trim() ? 'key 已保存在这台设备' : '已清除 key'); aiStat(); });
+$('genAll').addEventListener('click', async () => {
+  if (batch) return; batch = true; openDet = null; aiStat();
+  const todo = list.filter(e => !e.detail || stale(e)); let n = 0;
+  for (const e of todo) { toast(`正在生成「${e.name}」（${n + 1} / ${todo.length}）`, 60000); if (await genOne(e)) n++; else if (await AI.channel() === 'demo') break; }
+  batch = false; toast(`生成好 ${n} 条${n < todo.length ? `，${todo.length - n} 条没成功` : ''}。记得到下面发布`, 4200); aiStat();
+});
+
 /* ---------- 生成 recs.js ---------- */
 function recsJs() {
-  const rows = list.map(e => '  ' + JSON.stringify({ id: e.id, name: e.name, photo: e.file || e.photo, city: e.city || '', note: e.note || '', tags: e.tags || [] }));
+  const rows = list.map(e => '  ' + JSON.stringify({ id: e.id, name: e.name, photo: e.file || e.photo, city: e.city || '', note: e.note || '', tags: e.tags || [], ...(e.detail ? { detail: e.detail, dsig: e.dsig || '' } : {}) }));
   return `/* 拾途推荐 · 数据清单（由推荐后台 admin.html 生成，${new Date().toLocaleString('zh-CN', { hour12: false })}）
  * 首页「拾途推荐」从这里随机挑卡片；点开后拾途按地点名称调 Claude 生成详情。
  * 也可以手动改：照片放进 recs/photos/，再加一行 { id, name, photo, city, note, tags }。
+ * detail 是后台预先生成的详情（可选），有它 App 就直接显示，不用连 Claude。
  * tags 可选：周末两天 / 雨天 / 看日落 / 市集
  */
 window.SHITU_RECS = [

@@ -67,6 +67,25 @@ textarea{resize:vertical;min-height:64px}
 .qi b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .qi small{color:var(--sec);font-size:12px}
 .qi button{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:5px 10px;cursor:pointer}
+/* 预先生成的详情 */
+.aibar{display:flex;flex-direction:column;gap:10px;background:var(--subtle);border-radius:14px;padding:12px;margin-bottom:6px}
+.aibar p{font-size:13px;line-height:20px;color:var(--muted)}
+.aibar p b{color:var(--ink)}
+.aibar .btn{align-self:flex-start}
+.it .bd.ok{background:#DCFAE6;color:#067647}
+.it .bd.old{background:var(--coral-soft);color:#B54708}
+.it .ops{flex-wrap:wrap}
+.it .ops button.gen{border-color:#BFD0FF;color:var(--action);font-weight:600}
+.it .ops button:disabled{opacity:.5}
+.det{grid-column:1/-1;margin-top:10px;background:var(--subtle);border-radius:14px;padding:14px 12px;display:flex;flex-direction:column;gap:12px}
+.det .hd{font-size:13px;color:var(--sec);line-height:20px}
+.det .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.det .two>label{min-width:0}
+.det input[type=text],.det select{width:100%;min-width:0}
+[hidden]{display:none!important}
+.det input[type=text],.det textarea,.det select{font-size:14px;padding:8px 10px}
+.det select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+.det textarea.stops{min-height:110px;font-size:13px;line-height:20px}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#101828E6;color:#fff;font-size:14px;padding:10px 16px;border-radius:12px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -74,7 +93,7 @@ textarea{resize:vertical;min-height:64px}
 <body>
 <div class="wrap">
   <header><h1>拾途 · 推荐后台</h1><a href="index.html">打开 App →</a></header>
-  <p class="sub">上传照片、填地点名称，首页「拾途推荐」会从这里随机挑卡片。点开卡片时，拾途按地点名称调 Claude 生成详情。<span class="src" id="srcTag"></span></p>
+  <p class="sub">上传照片、填地点名称，首页「拾途推荐」会从这里随机挑卡片。详情可以在列表里预先生成、改好再发布，App 打开就有；没生成的，点开时再按地点名称调 Claude 现场生成。<span class="src" id="srcTag"></span></p>
 
   <section class="card">
     <h2 id="fTitle">加一条推荐</h2>
@@ -92,6 +111,11 @@ textarea{resize:vertical;min-height:64px}
 
   <section class="card">
     <h2>推荐列表 <small id="cnt"></small></h2>
+    <div class="aibar">
+      <p id="aiStat">正在检查 AI 通道…</p>
+      <label id="aiKeyRow" hidden>Anthropic key <i>只存在这台设备的浏览器，和 App「AI 接口」里的是同一个</i><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off"></label>
+      <button class="btn ghost" id="genAll" hidden>全部生成详情</button>
+    </div>
     <div class="list" id="list"></div>
   </section>
 
@@ -134,6 +158,7 @@ textarea{resize:vertical;min-height:64px}
 </div>
 <div id="toast" role="status"></div>
 <script src="config.js"></script>
+<script src="ai.js"></script>
 <script src="recs/recs.js"></script>
 <script src="recs-db.js"></script>
 <script src="admin.js"></script>
