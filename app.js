@@ -55,9 +55,10 @@ const locName = () => S.loc.place || S.loc.city || '杭州';
 const locWx = () => Number.isFinite(S.loc.lat) ? { name: S.loc.city || S.loc.place, lat: S.loc.lat, lon: S.loc.lon } : (S.loc.source === '定位' ? '杭州 · 西湖区' : S.loc.place);
 function recLL(r) { if (Number.isFinite(r.lat)) return { lat: r.lat, lon: r.lon }; const a = REC_LL[r.id]; return a ? { lat: a[0], lon: a[1] } : null; }
 function realKm(r) {
-  if (!Number.isFinite(S.loc.lat)) return null;
+  const here = Number.isFinite(S.loc.lat) ? S.loc : r._user && S.loc.source === '定位' ? { lat: 30.259, lon: 120.13 } : null;
+  if (!here) return null;
   const ll = recLL(r); if (!ll) return null;
-  const k = SHITU_LOC.km(S.loc, ll); return k < 10 ? Math.round(k * 10) / 10 : Math.round(k);
+  const k = SHITU_LOC.km(here, ll); return k < 10 ? Math.round(k * 10) / 10 : Math.round(k);
 }
 const kmOf = r => realKm(r) ?? (D.PLACE_KM[S.loc.place] ? D.PLACE_KM[S.loc.place](r) : r.km);
 function distText(r) {
@@ -257,14 +258,12 @@ function demoGen(r) {
     stops: [{ name: e.name, type: '目的地', stay: 150, leg: 0, open: '以现场为准', tip: '示例内容' }] };
 }
 function userRecPrompt(r) {
-  const e = r._src, P = prefs();
+  const e = r._src;
   return `你是拾途 App 的推荐编辑。运营往推荐库里放了一个地点（附上了照片），请按地点名称为 App 的推荐详情页写内容。
 
 地点：${e.name}
 城市或区域：${e.city || '未填，请按地点名称判断'}
 运营备注：${e.note || '无'}
-用户当前位置：${locName()}${Number.isFinite(S.loc.lat) ? `（${S.loc.lat.toFixed(3)}, ${S.loc.lon.toFixed(3)}）` : ''}（用来估算距离 km）
-用户偏好：节奏 ${P.pace}，出行 ${P.transport}，预算 ${P.budget}
 计划日期：2026-12-26 周六
 
 要求：
@@ -274,7 +273,7 @@ function userRecPrompt(r) {
 - 中文，口语化，简短。
 
 只输出一个 JSON 对象，不要代码块，不要其他文字。字段：
-{"hl":"一句话亮点，12 字内","why":"为什么推荐，60 字内","how":"怎么去，20 字内","best":"最佳时间，如 上午、傍晚","ticket":"门票，如 免费、约 ¥80、以现场为准","span":"半天 或 一天 或 两天","walk":步行公里数,"km":离用户大约多少公里,"cost":人均花费数字,"cost_note":"花费说明，20 字内","tags":["两个短标签"],"filters":["从 half day rain old 里选适用的"],"trip_title":"行程名，10 字内","along":"沿途概括，如 湖边和老街","start":"建议出发时间 HH:MM","lat":这个地点的纬度,"lon":这个地点的经度,"stops":[{"name":"地名","type":"类型，6 字内","stay":停留分钟,"leg":从上一站过来的分钟（第一站写 0）,"open":"营业时间或 以现场为准","tip":"一句提示"}]}`;
+{"hl":"一句话亮点，12 字内","why":"为什么推荐，60 字内","how":"怎么去，20 字内","best":"最佳时间，如 上午、傍晚","ticket":"门票，如 免费、约 ¥80、以现场为准","span":"半天 或 一天 或 两天","walk":步行公里数,"cost":人均花费数字,"cost_note":"花费说明，20 字内","tags":["两个短标签"],"filters":["从 half day rain old 里选适用的"],"trip_title":"行程名，10 字内","along":"沿途概括，如 湖边和老街","start":"建议出发时间 HH:MM","lat":这个地点的纬度,"lon":这个地点的经度,"stops":[{"name":"地名","type":"类型，6 字内","stay":停留分钟,"leg":从上一站过来的分钟（第一站写 0）,"open":"营业时间或 以现场为准","tip":"一句提示"}]}`;
 }
 // 照片缩到 800px 再发给 Claude
 function photoData(src) {
@@ -296,10 +295,10 @@ async function genUserRec(r) {
   if (r._busy) return;
   r._busy = true; setGenBtn();
   try {
-    const out = await AI.ask(userRecPrompt(r), { images: await photoData(r.img) });
+    const out = await AI.ask(userRecPrompt(r), { images: await photoData(r.img), kind: 'rec' });
     if (out) { applyGen(r, out.json); r._demo = false; store.set(ukey(r._src), { sig: usig(r._src), data: out.json }); }
     else { await new Promise(ok => setTimeout(ok, 700)); applyGen(r, demoGen(r)); r._demo = true;
-      toast('没连上 Claude，先显示简版示例。在 claude.ai 打开，或在「我的 → 关于拾途 → AI 接口」填 key，就会按地点名称生成', 4200); }
+      toast(await demoHint('先显示简版示例'), 4200); }
   } catch (err) {
     applyGen(r, demoGen(r)); r._demo = true; toast('拾途整理失败，先显示简版。' + (err?.message || ''), 3600);
   }
@@ -446,7 +445,7 @@ async function generate({ rec, request, src = '', ask }) {
     if (ch === 'demo') {
       await new Promise((ok, no) => { const t = setTimeout(ok, 2700); ctl.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('', 'AbortError')); }); });
       j = ask?.guideId === 'g-oldnorth' ? JSON.parse(JSON.stringify(D.OLDNORTH_TRIP)) : ask && isOldtown(ask) ? localOld() : localResult(fallbackRec, rec ? null : `按「${request || ask.req}」先用示例路线排了 ${fallbackRec.stops.length} 站`);
-      toast('没连上 Claude，先用示例路线。在 claude.ai 打开，或在「我的 → 关于拾途 → AI 接口」填 key 就能真排', 3600);
+      toast(await demoHint('先用示例路线'), 4200);
     } else {
       const payload = rec ? recPayload(rec) : ask ? askPlanPayload(ask) : askPayload(request, src);
       const r = await AI.run(payload, { signal: ctl.signal, onText: t => { got = t.length; }, images: ask ? askImages(ask) : [] });
@@ -455,6 +454,7 @@ async function generate({ rec, request, src = '', ask }) {
     }
     clearInterval(runTick); progress(100);
     S.hist = []; S.trip = mk(j, via); if (ask?.guideId) guidePlanned(ask.guideId);
+    if (via === 'proxy') setTimeout(quotaNote, 900);
     if (ask) saveAskHist(ask);
     await new Promise(r => setTimeout(r, 350));
     openTripView(S.trip, true);
@@ -557,7 +557,7 @@ document.addEventListener('click', e => {
 let editCtl = null;
 async function edit(request) {
   const T = S.trip; if (!T) return null;
-  if (await AI.channel() === 'demo') { toast('一句话修改要连上 Claude：在 claude.ai 打开，或在「我的」填 API key', 3800); return null; }
+  if (await AI.channel() === 'demo') { toast(await demoHint('一句话修改要连上 Claude'), 4200); return null; }
   const p = basePayload('edit', request);
   p.trip = T.json.trip || null; p.places = T.json.places || null; p.poi_data = T.json._poi || poiFor([recById(T.recId)]);
   if (S.answers.length) p.user_choices = S.answers;
@@ -586,7 +586,10 @@ async function drawMe() {
   $('apiKey').value = store.get('apiKey', ''); $('model').value = store.get('model', 'claude-opus-5-5');
   $('skillTxt').value = AI.skillText();
   const ch = await AI.channel();
-  $('aiStat').textContent = { claude: '已连上 claude.ai 自带的 Claude，不需要 key', api: '用你的 API key 直接调 Claude', demo: '没连上 Claude，现在用示例路线演示' }[ch];
+  const q = AI.hasProxy ? await AI.getQuota() : null;
+  $('aiStat').textContent = { claude: '已连上 claude.ai 自带的 Claude，不需要 key', api: '用你的 API key 直接调 Claude',
+    proxy: `用拾途提供的免费额度，还剩 ${q?.left ?? '-'} / ${q?.limit ?? '-'} 次`,
+    demo: q && q.left <= 0 ? `免费的 ${q.limit} 次用完了，填自己的 key 可以继续用` : '没连上 Claude，现在用示例路线演示' }[ch];
 }
 $('apiKey').addEventListener('change', () => { store.set('apiKey', $('apiKey').value.trim()); drawMe(); toast($('apiKey').value.trim() ? '已保存在这台手机' : '已清除 key'); });
 $('model').addEventListener('change', () => store.set('model', $('model').value));
@@ -630,6 +633,11 @@ async function openLoc() {
   if (!S.geoOff && navigator.permissions?.query) { try { const p = await navigator.permissions.query({ name: 'geolocation' }); if (p.state === 'denied') S.geoOff = true; } catch {} }
   drawLocSheet(); sheet('locSheet');
 }
+async function demoHint(what) {
+  if (AI.hasProxy && await AI.why() === 'quota') return `免费次数用完了，${what}。在「我的 → 关于拾途 → AI 接口」填自己的 Anthropic key 就能继续用`;
+  return `没连上 Claude，${what}。在 claude.ai 打开，或在「我的 → 关于拾途 → AI 接口」填 key 就能用`;
+}
+async function quotaNote() { if (await AI.channel() !== 'proxy' && !AI.hasProxy) return; const q = await AI.getQuota(); if (q && q.left <= 2) toast(q.left ? `免费次数还剩 ${q.left} 次` : '免费次数用完了，下次可以填自己的 key', 3000); }
 function locDone(msg) { saveLoc(); UORDER = null; drawLoc(); closeSheet(); if (msg) toast(msg, 3200); }
 const farFromDemo = ll => ll && SHITU_LOC.km(ll, { lat: 30.25, lon: 120.16 }) > 150;
 function setPlace(place, hit) {

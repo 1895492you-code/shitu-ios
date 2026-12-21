@@ -17,11 +17,28 @@ window.ShituAI = (() => {
     })();
     return samplePromise;
   }
+  // 站长的 Claude 代理（Cloudflare Worker，每个 IP 有免费次数），地址在 config.js
+  const PROXY = (window.SHITU_CONFIG?.proxy || '').replace(/\/+$/, '');
+  let quota = null, quotaAt = 0;  // { used, limit, left }
+  async function getQuota(force) {
+    if (!PROXY) return null;
+    if (!force && quota && Date.now() - quotaAt < 60e3) return quota;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+      const r = await fetch(PROXY + '/quota', { signal: ctl.signal }); clearTimeout(t);
+      if (!r.ok) throw 0; quota = await r.json(); quotaAt = Date.now();
+    } catch { quota = null; quotaAt = Date.now(); }
+    return quota;
+  }
   async function channel() {
     if (await getSample()) return 'claude';
     if (store.get('apiKey', '')) return 'api';
+    const q = await getQuota();
+    if (q && q.left > 0) return 'proxy';
     return 'demo';
   }
+  /** 没有通道的原因：'quota' = 免费次数用完；'none' = 没配置 */
+  async function why() { const q = await getQuota(); return q && q.left <= 0 ? 'quota' : 'none'; }
 
   function skillText() { return store.get('skill', null) || window.SHITU_SKILL.skill; }
 
@@ -50,23 +67,25 @@ ${JSON.stringify(payload, null, 1)}
   }
 
   // Messages API，流式读取，用来推进进度条
-  async function viaApi(prompt, { signal, onText, images: opts_images }) {
+  async function viaApi(prompt, { signal, onText, images: opts_images, proxy, kind }) {
     const model = store.get('model', 'claude-opus-5-5');
     const imgs = (opts_images || []).map(u => { const m = u.match(/^data:([^;]+);base64,(.*)$/); return m ? { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } } : null; }).filter(Boolean);
     const body = { model, max_tokens: 16000, stream: true, messages: [{ role: 'user', content: imgs.length ? [...imgs, { type: 'text', text: prompt }] : prompt }] };
     if (model !== 'claude-haiku-5-5') { body.output_config = { effort: 'medium' }; body.fallbacks = 'default'; }
-    const headers = {
+    const headers = proxy ? { 'content-type': 'application/json', 'x-shitu-kind': kind || 'gen' } : {
       'content-type': 'application/json',
       'x-api-key': store.get('apiKey', ''),
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true'
     };
-    if (body.fallbacks) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
-    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal });
+    if (!proxy && body.fallbacks) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+    const res = await fetch(proxy ? PROXY + '/v1/messages' : 'https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal });
+    if (proxy) { const left = res.headers.get('x-shitu-left'); if (left != null && quota) { quota = { ...quota, left: +left, used: quota.limit - +left }; quotaAt = Date.now(); } }
     if (!res.ok) {
-      let msg = res.status + '';
-      try { const j = await res.json(); msg = j.error?.message || msg; } catch {}
-      const e = new Error(res.status === 401 ? 'API key 不对' : res.status === 429 ? '调用太频繁，稍等再试' : msg); e.status = res.status; throw e;
+      let msg = res.status + '', type = '';
+      try { const j = await res.json(); msg = j.error?.message || msg; type = j.error?.type || ''; } catch {}
+      if (proxy && type === 'quota') { quota = { ...(quota || {}), left: 0 }; quotaAt = Date.now(); }
+      const e = new Error(res.status === 401 && !proxy ? 'API key 不对' : type ? msg : res.status === 429 ? '调用太频繁，稍等再试' : msg); e.status = res.status; e.type = type; throw e;
     }
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '', text = '', stop = null;
@@ -106,7 +125,7 @@ ${JSON.stringify(payload, null, 1)}
     const ch = await channel();
     if (ch === 'demo') return null;
     const prompt = buildPrompt(payload);
-    const r = ch === 'claude' ? await viaClaude(prompt, opts) : await viaApi(prompt, opts);
+    const r = ch === 'claude' ? await viaClaude(prompt, opts) : await viaApi(prompt, { ...opts, proxy: ch === 'proxy' });
     const json = parseJSON(r.text);
     return { json, raw: r.text, via: ch, truncated: r.truncated };
   }
@@ -115,9 +134,9 @@ ${JSON.stringify(payload, null, 1)}
   async function ask(prompt, opts = {}) {
     const ch = await channel();
     if (ch === 'demo') return null;
-    const r = ch === 'claude' ? await viaClaude(prompt, { ...opts, plain: true }) : await viaApi(prompt, opts);
+    const r = ch === 'claude' ? await viaClaude(prompt, { ...opts, plain: true }) : await viaApi(prompt, { ...opts, proxy: ch === 'proxy' });
     return { json: parseJSON(r.text), raw: r.text, via: ch };
   }
 
-  return { run, ask, channel, store, skillText };
+  return { run, ask, channel, why, getQuota, hasProxy: !!PROXY, store, skillText };
 })();

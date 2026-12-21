@@ -61,6 +61,12 @@ textarea{resize:vertical;min-height:64px}
 .log.on{display:block}
 .log .err{color:#C4320A}
 .log .ok{color:#067647}
+.qstat{margin-top:14px;font-size:13px;line-height:20px;color:var(--muted);background:var(--subtle);border-radius:12px;padding:10px 12px}
+.qi{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.qi:first-child{border-top:0}
+.qi b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.qi small{color:var(--sec);font-size:12px}
+.qi button{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:5px 10px;cursor:pointer}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#101828E6;color:#fff;font-size:14px;padding:10px 16px;border-radius:12px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -89,6 +95,22 @@ textarea{resize:vertical;min-height:64px}
     <div class="list" id="list"></div>
   </section>
 
+  <section class="card" id="qCard">
+    <h2>免费额度 <small>访客用你的 Claude key，每个 IP 有免费次数</small></h2>
+    <label><span>代理地址 <i>Cloudflare Worker 的网址</i></span><input type="text" id="qUrl" placeholder="https://shitu-proxy.xxx.workers.dev"></label>
+    <label style="margin-top:12px"><span>管理密码 <i>Worker 里设的 ADMIN_PASSWORD，只存在这个浏览器</i></span><input type="password" id="qPwd" autocomplete="off"></label>
+    <div class="row" style="margin-top:12px"><button class="btn" id="qLoad">读取次数</button><button class="btn plain" id="qSite">把代理地址写进网站</button></div>
+    <div id="qBody" hidden>
+      <div class="qstat" id="qStat"></div>
+      <label style="margin-top:14px"><span>每个 IP 默认免费次数</span></label>
+      <div class="row"><input type="text" inputmode="numeric" id="qDef" style="width:96px"><button class="btn ghost" id="qDefSave">保存</button></div>
+      <label style="margin-top:16px"><span>单独设置某个 IP <i>次数留空 = 恢复默认</i></span></label>
+      <div class="row"><input type="text" id="qIp" placeholder="IP，如 1.2.3.4" style="flex:1;min-width:0"><input type="text" inputmode="numeric" id="qIpN" placeholder="次数" style="width:72px"><button class="btn ghost" id="qIpSave">设置</button></div>
+      <div class="list" id="qList" style="margin-top:12px"></div>
+    </div>
+    <div class="log" id="qLog"></div>
+  </section>
+
   <section class="card">
     <h2>发布</h2>
     <p class="note" style="margin-bottom:14px">保存到本机后，<b>这台设备、这个浏览器</b>打开 App 马上能看到。要让别人在网站上也看到，选一种发布方式：</p>
@@ -111,6 +133,7 @@ textarea{resize:vertical;min-height:64px}
   </section>
 </div>
 <div id="toast" role="status"></div>
+<script src="config.js"></script>
 <script src="recs/recs.js"></script>
 <script src="recs-db.js"></script>
 <script src="admin.js"></script>

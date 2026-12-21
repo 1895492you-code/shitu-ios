@@ -245,3 +245,62 @@ $('gPub').addEventListener('click', async () => {
 
 load();
 })();
+
+/* ---------- 免费额度（Cloudflare Worker 代理）管理 ---------- */
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const QK = 'shitu-admin-proxy';
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(QK)) || {}; } catch { return {}; } })();
+  $('qUrl').value = saved.url || window.SHITU_CONFIG?.proxy || ''; $('qPwd').value = saved.pwd || '';
+  const keep = () => localStorage.setItem(QK, JSON.stringify({ url: $('qUrl').value.trim(), pwd: $('qPwd').value }));
+  $('qUrl').addEventListener('change', keep); $('qPwd').addEventListener('change', keep);
+  const base = () => $('qUrl').value.trim().replace(/\/+$/, '');
+  const say = (m, err) => { const l = $('qLog'); l.classList.add('on'); l.innerHTML = `<div class="${err ? 'err' : 'ok'}">${esc(m)}</div>`; };
+  async function api(path, body) {
+    if (!/^(https:\/\/|http:\/\/localhost)/.test(base())) throw new Error('先填代理地址（https 开头）');
+    if (!$('qPwd').value) throw new Error('填一下管理密码');
+    let r;
+    try { r = await fetch(base() + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + $('qPwd').value, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); }
+    catch { throw new Error('连不上代理。在 claude.ai 里打开的后台不能联网，请在网站上打开 admin.html'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error?.message || '代理返回 ' + r.status);
+    return j;
+  }
+  async function load() {
+    try {
+      const j = await api('/admin/ips'); keep();
+      $('qBody').hidden = false; $('qDef').value = j.default;
+      $('qStat').textContent = `每个 IP 默认 ${j.default} 次 · 今天全站已用 ${j.today} / ${j.dailyCap} 次 · 记录了 ${j.ips.length} 个 IP`;
+      $('qList').innerHTML = j.ips.map(x => `<div class="qi"><b>${esc(x.ip)}</b><small>已用 ${x.used} / ${x.limit ?? j.default}${x.limit != null ? '（单独设置）' : ''}</small>
+        <button data-edit="${esc(x.ip)}" data-n="${x.limit ?? ''}">改次数</button><button data-reset="${esc(x.ip)}">清零</button></div>`).join('') || '<p class="empty">还没有人用过</p>';
+      $('qLog').classList.remove('on');
+    } catch (e) { say(e.message, true); }
+  }
+  $('qLoad').addEventListener('click', load);
+  $('qDefSave').addEventListener('click', async () => { try { await api('/admin/config', { limit: +$('qDef').value }); say('默认次数已保存'); load(); } catch (e) { say(e.message, true); } });
+  $('qIpSave').addEventListener('click', async () => {
+    const ip = $('qIp').value.trim(), n = $('qIpN').value.trim();
+    try { await api('/admin/ip', { ip, limit: n === '' ? null : +n }); say(n === '' ? `${ip} 恢复默认次数` : `${ip} 设为 ${n} 次`); $('qIp').value = $('qIpN').value = ''; load(); } catch (e) { say(e.message, true); }
+  });
+  $('qList').addEventListener('click', async e => {
+    const ed = e.target.closest('[data-edit]'), rs = e.target.closest('[data-reset]');
+    if (ed) { $('qIp').value = ed.dataset.edit; $('qIpN').value = ed.dataset.n; $('qIpN').focus(); return; }
+    if (rs) { try { await api('/admin/ip', { ip: rs.dataset.reset, reset: true }); say(`${rs.dataset.reset} 已清零`); load(); } catch (err) { say(err.message, true); } }
+  });
+  // 把代理地址写进网站的 config.js（用上面「提交到 GitHub」那组设置）
+  $('qSite').addEventListener('click', async () => {
+    const url = base(); if (!/^https:\/\//.test(url)) return say('先填代理地址（https 开头）', true);
+    const repo = $('gRepo').value.trim(), branch = $('gBranch').value.trim() || 'main', dir = $('gDir').value.trim().replace(/^\/+|\/+$/g, ''), tok = $('gTok').value.trim();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !tok) return say('先在下面「发布 → 提交到 GitHub」里填好仓库和令牌', true);
+    const path = (dir ? dir + '/' : '') + 'config.js', H = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' };
+    const text = `/* 拾途 · 网站配置（会公开，不要放 key）\n * proxy：Cloudflare Worker 代理地址，由推荐后台写入。\n */\nwindow.SHITU_CONFIG = {\n  proxy: ${JSON.stringify(url)}\n};\n`;
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+    try {
+      const cur = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`, { headers: H }).then(r => r.ok ? r.json() : null);
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}`, { method: 'PUT', headers: H, body: JSON.stringify({ message: '配置：写入 Claude 代理地址', content: b64, branch, ...(cur?.sha ? { sha: cur.sha } : {}) }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || r.status);
+      keep(); say('已写进网站，大约 1 分钟后访客就能用免费次数了');
+    } catch (e) { say('写入失败：' + (e.message || e), true); }
+  });
+})();
