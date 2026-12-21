@@ -2324,10 +2324,30 @@ document.querySelectorAll('.scr').forEach(scr => {
   nav.classList.add('pin');
   if (nav.parentElement !== scr) scr.prepend(nav);  // 挪到页面最外层，下拉时不跟内容一起移动
   const photo = scr.querySelector(':scope > .hero, :scope > .cover, :scope > .ghero');
-  const at = () => photo ? Math.max(4, photo.offsetHeight - nav.getBoundingClientRect().bottom + scr.getBoundingClientRect().top) : 4;
-  const upd = () => scr.classList.toggle('solid', scr.scrollTop > at());
+  const at = () => photo ? Math.max(4, photo.offsetHeight - nav.getBoundingClientRect().bottom + scr.getBoundingClientRect().top - 60) : 4;
+  const fades = [...scr.querySelectorAll(':scope > .hero > .greet, :scope > .cover > .hl, :scope > .cover > h1, :scope > .cover > .dmeta, :scope > .cover > .wbox')];
+  const upd = () => { const y = scr.scrollTop; scr.classList.toggle('solid', y > at()); bgSet(scr, y);
+    fades.forEach(el => el.style.opacity = y > 0 ? Math.max(0, 1 - y / 110) : ''); };
   scr.addEventListener('scroll', upd, { passive: true }); upd();
 });
+/* 顶部背景图固定不动：图片反向位移抵消滚动，并从下往上裁掉，看起来是内容从图上滑过去；下拉时图片往下拉伸填满 */
+function bgLayers(scr) {
+  if (!scr._bg) scr._bg = [...scr.querySelectorAll(':scope > .hero > .hero-img, :scope > .cover > img, :scope > .cover > .fade, :scope > .ghero, :scope > .skyhead')];
+  return scr._bg;
+}
+function bgSet(scr, y, pull = 0) {
+  bgLayers(scr).forEach(el => {
+    const H = el.offsetHeight || 1, inMover = el.parentElement !== scr;
+    if (pull > 0) {
+      el.style.transformOrigin = '50% 0'; el.style.clipPath = '';
+      el.style.transform = `translateY(${inMover ? -pull : 0}px) scale(${(H + pull) / H})`;
+    } else {
+      const k = Math.max(0, Math.min(y, H));
+      el.style.transform = k ? `translateY(${k}px)` : ''; el.style.clipPath = k ? `inset(0 0 ${k}px 0)` : '';
+    }
+  });
+}
+document.querySelectorAll('.scr').forEach(scr => bgLayers(scr).forEach(el => el.classList.add('bgfix')));
 
 /* ---------- 下拉刷新（中间内容区下拉，顶栏不动，iOS 系统样式菊花） ---------- */
 (() => {
@@ -2335,10 +2355,11 @@ document.querySelectorAll('.scr').forEach(scr => {
   ptr.innerHTML = Array.from({ length: 8 }, (_, i) => `<i style="transform:rotate(${i * 45}deg)"></i>`).join('');
   $('app').append(ptr);
   const ticks = [...ptr.children], TRIG = 64, HOLD = 52;
-  let scr = null, y0 = 0, pull = 0, busy = false, parts = [];
-  const movers = s => [...s.children].filter(el => !el.classList.contains('pin') && getComputedStyle(el).position !== 'fixed');
+  let scr = null, cur = null, y0 = 0, pull = 0, busy = false, parts = [];
+  const movers = s => [...s.children].filter(el => !el.classList.contains('pin') && !el.classList.contains('bgfix') && getComputedStyle(el).position !== 'fixed');
   function paint(d) {
     parts.forEach(el => el.style.transform = d ? `translateY(${d}px)` : '');
+    if (cur) bgSet(cur, 0, d);
     const k = Math.min(1, d / TRIG);
     ptr.style.opacity = d > 4 ? 1 : 0; ptr.style.marginTop = `${Math.max(6, d / 2 - 14)}px`;
     ticks.forEach((t, i) => t.style.opacity = busy ? (0.25 + 0.75 * ((i + 1) / 8)) : (k * 8 > i ? 0.25 + 0.75 * ((i + 1) / 8) : 0));
@@ -2352,7 +2373,7 @@ document.querySelectorAll('.scr').forEach(scr => {
     if (busy || e.touches.length > 1) return;
     const s = e.target.closest('.scr.on'); if (!s || e.target.closest('.pin, .sheet, .cards, .chips, .fchips, .days, input, textarea')) return;
     if (s.scrollTop > 0) return;
-    scr = s; y0 = e.touches[0].clientY; pull = 0; parts = movers(s);
+    scr = cur = s; y0 = e.touches[0].clientY; pull = 0; parts = movers(s);
   }, { passive: true });
   document.addEventListener('touchmove', e => {
     if (!scr || busy) return;

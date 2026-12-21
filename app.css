@@ -1218,3 +1218,6 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 .pulling>:not(.pin):not(.pinfix){transition:none}
 .ptrback>:not(.pin):not(.pinfix){transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.bgfix{will-change:transform}
+.pulling .bgfix{transition:none}
+.ptrback .bgfix{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
