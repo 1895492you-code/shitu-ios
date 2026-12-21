@@ -195,7 +195,7 @@ $('xReset').addEventListener('click', async ev => {
 /* ---------- ① GitHub ---------- */
 const GKEY = 'shitu-admin-gh';
 const gh = (() => { try { return JSON.parse(localStorage.getItem(GKEY)) || {}; } catch { return {}; } })();
-$('gRepo').value = gh.repo || ''; $('gBranch').value = gh.branch || ''; $('gDir').value = gh.dir || ''; $('gTok').value = gh.tok || '';
+$('gRepo').value = gh.repo || (location.hostname === '1895492you-code.github.io' ? '1895492you-code/shitu-ios' : ''); $('gBranch').value = gh.branch || ''; $('gDir').value = gh.dir || ''; $('gTok').value = gh.tok || '';
 ['gRepo', 'gBranch', 'gDir', 'gTok'].forEach(id => $(id).addEventListener('change', () => {
   localStorage.setItem(GKEY, JSON.stringify({ repo: $('gRepo').value.trim(), branch: $('gBranch').value.trim(), dir: $('gDir').value.trim(), tok: $('gTok').value.trim() }));
 }));
