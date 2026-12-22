@@ -1239,3 +1239,7 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 .rawbox summary{font-size:13px;color:var(--action);font-weight:600;cursor:pointer;line-height:20px}
 .rawbox textarea{width:100%;min-height:140px;margin-top:8px;font:12px/18px ui-monospace,Menlo,monospace;border:1px solid #E4E7EC;border-radius:12px;padding:8px 10px;color:#101828;background:#F6F8FC}
 .rawbox[hidden]{display:none}
+
+/* 用户头像（后台配置，随机分配） */
+.mxav.img{background:none;overflow:hidden}
+.mxav.img img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}

@@ -88,6 +88,13 @@ textarea{resize:vertical;min-height:64px}
 .det textarea.stops{min-height:110px;font-size:13px;line-height:20px}
 .stale{background:var(--coral-soft);border-radius:16px;padding:14px;margin:-6px 0 16px;display:flex;flex-direction:column;gap:10px}
 .stale p{font-size:13px;line-height:20px;color:#7A2E0E}
+.avgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px}
+.av{display:flex;flex-direction:column;align-items:center;gap:6px}
+.av img{width:72px;height:72px;border-radius:36px;object-fit:cover;background:var(--subtle)}
+.av .g{font-size:11px;line-height:18px;padding:0 8px;border-radius:9px;font-weight:600}
+.av .g.f{background:#FFE3D6;color:#B54708}.av .g.m{background:var(--blue-soft);color:var(--action)}
+.av .ops{display:flex;gap:4px}
+.av .ops button{font:inherit;font-size:12px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 7px;cursor:pointer;color:var(--ink)}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#101828E6;color:#fff;font-size:14px;padding:10px 16px;border-radius:12px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -120,6 +127,14 @@ textarea{resize:vertical;min-height:64px}
       <button class="btn ghost" id="genAll" hidden>全部生成详情</button>
     </div>
     <div class="list" id="list"></div>
+  </section>
+
+  <section class="card" id="avCard">
+    <h2>用户头像 <small id="avCnt"></small></h2>
+    <p class="note" style="margin:-6px 0 12px">新用户第一次打开 App 时随机分到一张，之后一直用这张。改完和推荐一起发布。</p>
+    <div class="avgrid" id="avList"></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="avAddF">＋ 女生头像</button><button class="btn ghost" id="avAddM">＋ 男生头像</button></div>
+    <input type="file" id="avFile" accept="image/*" hidden>
   </section>
 
   <section class="card" id="qCard">

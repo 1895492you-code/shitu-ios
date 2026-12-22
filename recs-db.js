@@ -28,11 +28,13 @@ window.SHITU_RECDB = (() => {
   // 线上发布了更新的版本后，旧草稿不再盖过线上清单
   const fileVer = () => String(window.SHITU_RECS_VER || '');
   /** 当前生效的清单 { list, from: 'local' | 'file', stale: 本机有基于旧版的草稿 } */
+  const fileAvatars = () => (window.SHITU_AVATARS || []).map(x => ({ ...x, file: x.photo }));
   async function current() {
     const local = await get('list');
-    if (!Array.isArray(local)) return { list: fileList(), from: 'file' };
-    if ((await get('base') || '') !== fileVer()) return { list: fileList(), from: 'file', stale: true, draft: local };
-    return { list: local, from: 'local' };
+    if (!Array.isArray(local)) return { list: fileList(), avatars: fileAvatars(), from: 'file' };
+    if ((await get('base') || '') !== fileVer()) return { list: fileList(), avatars: fileAvatars(), from: 'file', stale: true, draft: local };
+    const av = await get('avatars');
+    return { list: local, avatars: Array.isArray(av) ? av : fileAvatars(), from: 'local' };
   }
   /** 推荐详情的提示词（App 现场生成和后台预先生成共用） */
   function prompt(e) {
@@ -80,5 +82,5 @@ window.SHITU_RECDB = (() => {
       summary: `按「${e.name}」排好${two ? ' 2 天' : ''} ${n} 站，${days[0].stops[0].arrive} 出发${d.best ? `，${d.best}最合适` : ''}。营业时间标「以现场为准」的出发前再确认。`,
       sources: [], places, questions: [], trip: { days, constraints_kept: [], return_point: { name: '当前位置', estimated: true } }, unplaced: [], warnings: [] };
   }
-  return { get, set, del, current, fileList, fileVer, prompt, sig, tripFromDetail };
+  return { get, set, del, current, fileList, fileAvatars, fileVer, prompt, sig, tripFromDetail };
 })();

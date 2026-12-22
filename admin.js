@@ -6,22 +6,22 @@
 const DB = window.SHITU_RECDB, $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TAGS = ['周末两天', '雨天', '看日落', '市集'];
-let list = [], from = 'file', oldDraft = null, removed = [], edit = null, photo = null, tags = [];
+let list = [], avatars = [], from = 'file', oldDraft = null, removed = [], edit = null, photo = null, tags = [];
 let toastT;
 function toast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 /* ---------- 本机读写 ---------- */
 async function load() {
-  const c = await DB.current(); list = c.list; from = c.from; oldDraft = c.stale ? c.draft : null;
+  const c = await DB.current(); list = c.list; avatars = c.avatars || []; from = c.from; oldDraft = c.stale ? c.draft : null;
   $('staleBar').hidden = !oldDraft;
   if (oldDraft) $('staleTxt').textContent = `线上已经发布了新的推荐清单（${list.length} 条）。这台设备上还有一份之前没发布的草稿（${oldDraft.length} 条），现在先显示线上版本。`;
   removed = (await DB.get('removed')) || [];
-  draw(); aiStat();
+  draw(); drawAv(); aiStat();
 }
 async function save() {
   try { if (from !== 'local' || oldDraft) await DB.set('base', DB.fileVer()); oldDraft = null; $('staleBar').hidden = true;
-    await DB.set('list', list); await DB.set('removed', removed); from = 'local'; draw(); aiStat(); return true; }
+    await DB.set('list', list); await DB.set('avatars', avatars); await DB.set('removed', removed); from = 'local'; draw(); drawAv(); aiStat(); return true; }
   catch (e) { toast('存不进本机：' + (e.message || e) + '。可能是浏览器无痕模式或空间满了', 4200); return false; }
 }
 
@@ -140,6 +140,45 @@ $('list').addEventListener('click', async ev => {
   }
 });
 
+/* ---------- 用户头像 ---------- */
+let avGender = '女';
+function drawAv() {
+  const nf = avatars.filter(a => a.gender === '女').length, nm = avatars.length - nf;
+  $('avCnt').textContent = `${avatars.length} 张 · 女 ${nf} / 男 ${nm}`;
+  $('avList').innerHTML = avatars.map(a => `<div class="av"><img src="${esc(a.photo)}" alt=""><span class="g ${a.gender === '男' ? 'm' : 'f'}">${esc(a.gender)}${a.pending ? ' · 未发布' : ''}</span>
+    <div class="ops"><button data-avg="${a.id}">改成${a.gender === '男' ? '女' : '男'}</button><button data-avdel="${a.id}">删除</button></div></div>`).join('')
+    || '<p class="empty">还没有头像。没有头像时，App 里显示名字的第一个字。</p>';
+}
+// 裁成正方形 400px
+function squareImage(file) {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const s = Math.min(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 400;
+      c.getContext('2d').drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, 400, 400); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.88)); };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('读不了这张图，换成 JPG 或 PNG 试试')); };
+    im.src = url;
+  });
+}
+$('avAddF').addEventListener('click', () => { avGender = '女'; $('avFile').click(); });
+$('avAddM').addEventListener('click', () => { avGender = '男'; $('avFile').click(); });
+$('avFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const photo = await squareImage(f), id = 'a' + Date.now().toString(36);
+    avatars.push({ id, photo, gender: avGender, file: `recs/avatars/${id}.jpg`, pending: true });
+    if (await save()) toast(`已加一张${avGender}生头像，发布后新用户就可能分到它`); }
+  catch (err) { toast(err.message, 4000); }
+});
+$('avList').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.avg) { const a = avatars.find(x => x.id === b.dataset.avg); a.gender = a.gender === '男' ? '女' : '男'; await save(); return; }
+  if (b.dataset.avdel) {
+    const a = avatars.find(x => x.id === b.dataset.avdel);
+    if (!arm(b, 'av' + a.id, '再点删除')) return;
+    avatars = avatars.filter(x => x !== a); if (a.file && !a.pending) removed.push(a.file);
+    if (await save()) toast('已删除。已经分到这张头像的用户，下次打开会重新随机一张');
+  }
+});
+
 /* ---------- 预先生成详情 ---------- */
 // 用当前能用的 AI 通道（claude.ai 里是订阅自带的 Claude，Pages / 本地用填好的 key）生成，存进清单，发布后 App 直接用
 const AI = window.ShituAI;
@@ -251,6 +290,10 @@ function recsJs(ver) {
  * tags 可选：周末两天 / 雨天 / 看日落 / 市集
  */
 window.SHITU_RECS_VER = '${ver}';  // 每次发布换一个，旧的本机草稿就不会盖过新清单
+// 用户头像：新用户第一次打开 App 时随机分到一张，之后固定
+window.SHITU_AVATARS = [
+${avatars.map(a => '  ' + JSON.stringify({ id: a.id, photo: a.file || a.photo, gender: a.gender })).join(',\n')}
+];
 window.SHITU_RECS = [
 ${rows.join(',\n')}
 ];
@@ -293,7 +336,7 @@ $('xZip').addEventListener('click', async () => {
   const b = $('xZip'); b.disabled = true; b.textContent = '正在打包…';
   try {
     const ver = newVer(), files = [{ name: 'recs/recs.js', data: new TextEncoder().encode(recsJs(ver)) }];
-    for (const e of list) files.push({ name: e.file || e.photo, data: await photoBytes(e) });
+    for (const e of [...list, ...avatars]) files.push({ name: e.file || e.photo, data: await photoBytes(e) });
     download(zip(files), 'recs.zip'); toast(`已打包 ${list.length} 条推荐和照片`);
   } catch (err) { toast('打包失败：' + (err.message || err), 4000); }
   b.disabled = false; b.textContent = '下载 recs.zip';
@@ -305,12 +348,12 @@ $('staleDraft').addEventListener('click', async () => {
 });
 $('staleDrop').addEventListener('click', async ev => {
   if (!arm(ev.currentTarget, 'stale', '再点一次，确认丢弃草稿')) return;
-  await DB.del('list'); await DB.del('removed'); await DB.del('base'); await load(); toast('已丢弃旧草稿');
+  await DB.del('list'); await DB.del('avatars'); await DB.del('removed'); await DB.del('base'); await load(); toast('已丢弃旧草稿');
 });
 $('xReset').addEventListener('click', async ev => {
   if (from !== 'local') return toast('现在用的就是线上版本');
   if (!arm(ev.currentTarget, 'reset', '再点一次，确认丢弃')) return;
-  await DB.del('list'); await DB.del('removed'); await DB.del('base');
+  await DB.del('list'); await DB.del('avatars'); await DB.del('removed'); await DB.del('base');
   resetForm(); await load(); toast('已恢复为 recs/recs.js 的版本');
   $('xReset').textContent = '恢复为线上版本';
 });
@@ -341,7 +384,7 @@ $('gPub').addEventListener('click', async () => {
     return j;
   }
   try {
-    const pend = list.filter(e => e.pending);
+    const pend = [...list, ...avatars].filter(e => e.pending);
     for (const e of pend) {
       const bytes = await photoBytes(e); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const old = await call('GET', e.file);
@@ -355,7 +398,7 @@ $('gPub').addEventListener('click', async () => {
     log('✓ recs/recs.js（' + list.length + ' 条）');
     const still = [];
     for (const f of [...new Set(removed)]) {
-      if (list.some(e => e.file === f)) continue;
+      if (list.some(e => e.file === f) || avatars.some(e => e.file === f)) continue;
       try { const o = await call('GET', f); if (o?.sha) await call('DELETE', f, { message: '推荐：删掉不用的照片', sha: o.sha, branch }); log('✓ 删掉 ' + f); }
       catch (err) { still.push(f); log('没删掉 ' + f + '：' + err.message, 'err'); }
     }

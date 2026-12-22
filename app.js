@@ -306,7 +306,23 @@ function loadUserRecs(list) {
   UORDER = null;
 }
 loadUserRecs(window.SHITU_RECDB ? SHITU_RECDB.fileList() : []);
-window.SHITU_RECDB?.current().then(({ list, from }) => { if (from === 'local') { loadUserRecs(list); drawHome(); drawList(); } });
+// 用户头像：第一次打开随机分一张（后台配的男女头像），记在本机，之后不变；那张被后台删掉了就重新分
+let AVATARS = window.SHITU_RECDB ? SHITU_RECDB.fileAvatars() : [];
+function myAvatar() {
+  if (!AVATARS.length) return null;
+  let a = AVATARS.find(x => x.id === store.get('avatar', null));
+  if (!a) { a = AVATARS[Math.floor(Math.random() * AVATARS.length)]; store.set('avatar', a.id); }
+  return a;
+}
+function drawAvatar() {
+  const a = myAvatar(), el = $('mxAv');
+  if (a) { el.classList.add('img'); el.innerHTML = `<img src="${esc(a.photo)}" alt="我的头像">`; }
+  else { el.classList.remove('img'); el.textContent = ($('mxName').textContent || '我').trim().slice(-1); }
+}
+window.SHITU_RECDB?.current().then(({ list, avatars, from }) => {
+  if (Array.isArray(avatars)) { AVATARS = avatars; if ($('s-me').classList.contains('on')) drawAvatar(); }
+  if (from === 'local') { loadUserRecs(list); drawHome(); drawList(); }
+});
 
 /* ---------- Skill 请求 ---------- */
 function poiFor(recs) {
@@ -2158,6 +2174,7 @@ const agentOf = () => store.get('agent', 'auto');
 function agentNote() { const a = AGENTS.find(x => x[0] === agentOf()); if (a && (a[0] === 'codex' || a[0] === 'deepseek')) toast(`${a[1]} 暂不可用，这次换成 Claude`, 3000); }
 
 function drawMx() {
+  drawAvatar();
   const P = prefs(), past = S.past || [], plan = S.trips || [];
   $('mxStat').textContent = `去过 ${past.length} 次 · 排过 ${plan.length + past.length} 次行程`;
   $('mxPref').textContent = `${P.transport} · 节奏${P.pace}`;
