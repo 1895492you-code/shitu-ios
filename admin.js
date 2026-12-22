@@ -6,19 +6,22 @@
 const DB = window.SHITU_RECDB, $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TAGS = ['周末两天', '雨天', '看日落', '市集'];
-let list = [], from = 'file', removed = [], edit = null, photo = null, tags = [];
+let list = [], from = 'file', oldDraft = null, removed = [], edit = null, photo = null, tags = [];
 let toastT;
 function toast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 /* ---------- 本机读写 ---------- */
 async function load() {
-  const c = await DB.current(); list = c.list; from = c.from;
+  const c = await DB.current(); list = c.list; from = c.from; oldDraft = c.stale ? c.draft : null;
+  $('staleBar').hidden = !oldDraft;
+  if (oldDraft) $('staleTxt').textContent = `线上已经发布了新的推荐清单（${list.length} 条）。这台设备上还有一份之前没发布的草稿（${oldDraft.length} 条），现在先显示线上版本。`;
   removed = (await DB.get('removed')) || [];
   draw(); aiStat();
 }
 async function save() {
-  try { await DB.set('list', list); await DB.set('removed', removed); from = 'local'; draw(); aiStat(); return true; }
+  try { if (from !== 'local' || oldDraft) await DB.set('base', DB.fileVer()); oldDraft = null; $('staleBar').hidden = true;
+    await DB.set('list', list); await DB.set('removed', removed); from = 'local'; draw(); aiStat(); return true; }
   catch (e) { toast('存不进本机：' + (e.message || e) + '。可能是浏览器无痕模式或空间满了', 4200); return false; }
 }
 
@@ -236,7 +239,10 @@ $('genAll').addEventListener('click', async () => {
 });
 
 /* ---------- 生成 recs.js ---------- */
-function recsJs() {
+const newVer = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+// 导出或提交后，本机草稿就等于这一版线上清单
+async function markPublished(ver) { await DB.set('base', ver); window.SHITU_RECS_VER = ver; }
+function recsJs(ver) {
   const rows = list.map(e => '  ' + JSON.stringify({ id: e.id, name: e.name, photo: e.file || e.photo, city: e.city || '', note: e.note || '', tags: e.tags || [], ...(e.detail ? { detail: e.detail, dsig: e.dsig || '' } : {}) }));
   return `/* 拾途推荐 · 数据清单（由推荐后台 admin.html 生成，${new Date().toLocaleString('zh-CN', { hour12: false })}）
  * 首页「拾途推荐」从这里随机挑卡片；点开后拾途按地点名称调 Claude 生成详情。
@@ -244,6 +250,7 @@ function recsJs() {
  * detail 是后台预先生成的详情（可选），有它 App 就直接显示，不用连 Claude。
  * tags 可选：周末两天 / 雨天 / 看日落 / 市集
  */
+window.SHITU_RECS_VER = '${ver}';  // 每次发布换一个，旧的本机草稿就不会盖过新清单
 window.SHITU_RECS = [
 ${rows.join(',\n')}
 ];
@@ -280,12 +287,12 @@ function zip(files) {
 }
 $('xJs').addEventListener('click', () => {
   if (list.some(e => e.pending)) toast('有照片还没发布，记得把照片也放进 recs/photos/（用「下载 recs.zip」更省事）', 4200);
-  download(new Blob([recsJs()], { type: 'text/javascript' }), 'recs.js');
+  download(new Blob([recsJs(newVer())], { type: 'text/javascript' }), 'recs.js');
 });
 $('xZip').addEventListener('click', async () => {
   const b = $('xZip'); b.disabled = true; b.textContent = '正在打包…';
   try {
-    const files = [{ name: 'recs/recs.js', data: new TextEncoder().encode(recsJs()) }];
+    const ver = newVer(), files = [{ name: 'recs/recs.js', data: new TextEncoder().encode(recsJs(ver)) }];
     for (const e of list) files.push({ name: e.file || e.photo, data: await photoBytes(e) });
     download(zip(files), 'recs.zip'); toast(`已打包 ${list.length} 条推荐和照片`);
   } catch (err) { toast('打包失败：' + (err.message || err), 4000); }
@@ -293,10 +300,17 @@ $('xZip').addEventListener('click', async () => {
 });
 
 /* ---------- ③ 恢复 ---------- */
+$('staleDraft').addEventListener('click', async () => {
+  if (!oldDraft) return; await DB.set('base', DB.fileVer()); await load(); toast('已换回本机草稿，发布后线上就是这一版');
+});
+$('staleDrop').addEventListener('click', async ev => {
+  if (!arm(ev.currentTarget, 'stale', '再点一次，确认丢弃草稿')) return;
+  await DB.del('list'); await DB.del('removed'); await DB.del('base'); await load(); toast('已丢弃旧草稿');
+});
 $('xReset').addEventListener('click', async ev => {
   if (from !== 'local') return toast('现在用的就是线上版本');
   if (!arm(ev.currentTarget, 'reset', '再点一次，确认丢弃')) return;
-  await DB.del('list'); await DB.del('removed');
+  await DB.del('list'); await DB.del('removed'); await DB.del('base');
   resetForm(); await load(); toast('已恢复为 recs/recs.js 的版本');
   $('xReset').textContent = '恢复为线上版本';
 });
@@ -335,7 +349,9 @@ $('gPub').addEventListener('click', async () => {
       e.pending = false; log('✓ 照片 ' + e.file);
     }
     const cur = await call('GET', 'recs/recs.js');
-    await call('PUT', 'recs/recs.js', { message: `推荐：更新清单（${list.length} 条）`, content: b64utf8(recsJs()), branch, ...(cur?.sha ? { sha: cur.sha } : {}) });
+    const ver = newVer();
+    await call('PUT', 'recs/recs.js', { message: `推荐：更新清单（${list.length} 条）`, content: b64utf8(recsJs(ver)), branch, ...(cur?.sha ? { sha: cur.sha } : {}) });
+    await markPublished(ver);
     log('✓ recs/recs.js（' + list.length + ' 条）');
     const still = [];
     for (const f of [...new Set(removed)]) {

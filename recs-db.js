@@ -24,10 +24,15 @@ window.SHITU_RECDB = (() => {
   const set = (k, v) => tx('readwrite', s => s.put(v, k));
   const del = k => tx('readwrite', s => s.delete(k));
   const fileList = () => (window.SHITU_RECS || []).map(x => ({ ...x, tags: [...(x.tags || [])], file: x.photo }));
-  /** 当前生效的清单 { list, from: 'local' | 'file' } */
+  // 线上清单的版本号（recs.js 里的 SHITU_RECS_VER）。本机草稿记着它是基于哪一版改的（'base'），
+  // 线上发布了更新的版本后，旧草稿不再盖过线上清单
+  const fileVer = () => String(window.SHITU_RECS_VER || '');
+  /** 当前生效的清单 { list, from: 'local' | 'file', stale: 本机有基于旧版的草稿 } */
   async function current() {
     const local = await get('list');
-    return Array.isArray(local) ? { list: local, from: 'local' } : { list: fileList(), from: 'file' };
+    if (!Array.isArray(local)) return { list: fileList(), from: 'file' };
+    if ((await get('base') || '') !== fileVer()) return { list: fileList(), from: 'file', stale: true, draft: local };
+    return { list: local, from: 'local' };
   }
   /** 推荐详情的提示词（App 现场生成和后台预先生成共用） */
   function prompt(e) {
@@ -49,5 +54,5 @@ window.SHITU_RECDB = (() => {
   }
   /** 资料签名：名称、城市、备注改了，预先生成的详情就该重新生成 */
   const sig = e => [e.name || '', e.city || '', e.note || ''].join('|');
-  return { get, set, del, current, fileList, prompt, sig };
+  return { get, set, del, current, fileList, fileVer, prompt, sig };
 })();

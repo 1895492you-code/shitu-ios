@@ -11,3 +11,25 @@
 2. **手动**：照片放进 `recs/photos/`，在 `recs/recs.js` 里加一行：
    `{ id: 'xihu', name: '西湖', photo: 'recs/photos/xihu.jpg', city: '杭州', note: '', tags: ['看日落'] }`
    tags 可选：周末两天 / 雨天 / 看日落 / 市集。
+
+## 2026-12-22 新加 15 条的照片出处（Pexels，免费可商用）
+
+| 推荐 | 文件 | Pexels 照片 |
+| --- | --- | --- |
+| 断桥 · 白堤 | baidi.jpg | https://www.pexels.com/photo/xi-lake-during-golden-hour-11798482/ |
+| 胜利河美食街 | shengli.jpg | https://www.pexels.com/photo/people-eating-street-food-14095326/ |
+| 南宋御街 | yujie.jpg | https://www.pexels.com/photo/people-in-alley-with-food-bars-in-town-15915265/ |
+| 小河直街 | xiaohe.jpg | https://www.pexels.com/photo/traditional-street-scene-in-hangzhou-china-37436584/ |
+| 雷峰塔 | leifeng.jpg | https://www.pexels.com/photo/autumn-view-of-leifeng-pagoda-at-west-lake-hangzhou-30629864/ |
+| 飞来峰 · 灵隐寺 | lingyin.jpg | https://www.pexels.com/photo/stone-buddha-statue-15816401/ |
+| 龙井村 | longjing.jpg | https://www.pexels.com/photo/aerial-view-of-lush-longjing-tea-plantations-in-hangzhou-32454737/ |
+| 梅家坞 | meijiawu.jpg | https://www.pexels.com/photo/green-tea-fields-and-fog-covered-mountains-in-the-distance-16256383/ |
+| 莫干山 | moganshan.jpg | https://www.pexels.com/photo/sunlight-filtering-through-bamboo-forest-41339766/ |
+| 千岛湖 | qiandao.jpg | https://www.pexels.com/photo/aerial-view-of-islands-on-the-qiandao-lake-hangzhou-zhejiang-province-china-17754422/ |
+| 西溪湿地 | xixi.jpg | https://www.pexels.com/photo/selective-focus-photography-of-bare-tree-with-body-of-water-background-905194/ |
+| 湘湖 | xianghu.jpg | https://www.pexels.com/photo/egret-standing-in-marsh-by-lake-shore-20526533/ |
+| 城市阳台 | yangtai.jpg | https://www.pexels.com/photo/stunning-night-skyline-of-hangzhou-china-with-reflections-34990938/ |
+| 云栖竹径 | yunqi.jpg | https://www.pexels.com/photo/photo-of-a-bamboo-forest-15549131/ |
+| 朱家角古镇 | zhujiajiao.jpg | https://www.pexels.com/photo/river-between-houses-4412615/ |
+
+部分照片是同类场景的示意图（比如莫干山用的是浙江的竹林，胜利河、南宋御街用的是相似的小吃街），换成实拍可以在后台直接替换照片。

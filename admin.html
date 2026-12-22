@@ -86,6 +86,8 @@ textarea{resize:vertical;min-height:64px}
 .det input[type=text],.det textarea,.det select{font-size:14px;padding:8px 10px}
 .det select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
 .det textarea.stops{min-height:110px;font-size:13px;line-height:20px}
+.stale{background:var(--coral-soft);border-radius:16px;padding:14px;margin:-6px 0 16px;display:flex;flex-direction:column;gap:10px}
+.stale p{font-size:13px;line-height:20px;color:#7A2E0E}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#101828E6;color:#fff;font-size:14px;padding:10px 16px;border-radius:12px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -94,6 +96,7 @@ textarea{resize:vertical;min-height:64px}
 <div class="wrap">
   <header><h1>拾途 · 推荐后台</h1><a href="index.html">打开 App →</a></header>
   <p class="sub">上传照片、填地点名称，首页「拾途推荐」会从这里随机挑卡片。详情可以在列表里预先生成、改好再发布，App 打开就有；没生成的，点开时再按地点名称调 Claude 现场生成。<span class="src" id="srcTag"></span></p>
+  <div class="stale" id="staleBar" hidden><p id="staleTxt"></p><div class="row"><button class="btn ghost" id="staleDraft">换回本机草稿</button><button class="btn danger" id="staleDrop">丢弃草稿</button></div></div>
 
   <section class="card">
     <h2 id="fTitle">加一条推荐</h2>
