@@ -33,3 +33,7 @@
 | 朱家角古镇 | zhujiajiao.jpg | https://www.pexels.com/photo/river-between-houses-4412615/ |
 
 部分照片是同类场景的示意图（比如莫干山用的是浙江的竹林，胜利河、南宋御街用的是相似的小吃街），换成实拍可以在后台直接替换照片。
+
+## 站点配图（行程里每一站的照片）
+
+recs/photos/stops/<Pexels 照片编号>.jpg，原图地址是 https://www.pexels.com/photo/<编号>/ 。其余站点用的是 App 自带的 assets/ 图片或推荐主图。都是同类场景的示意图，不一定是该地点实拍。

@@ -54,5 +54,31 @@ window.SHITU_RECDB = (() => {
   }
   /** 资料签名：名称、城市、备注改了，预先生成的详情就该重新生成 */
   const sig = e => [e.name || '', e.city || '', e.note || ''].join('|');
-  return { get, set, del, current, fileList, fileVer, prompt, sig };
+  /** 由推荐详情排出一份完整行程（和 Skill 的 plan 输出同一结构），点「生成行程」时直接打开。
+   *  测试数据：按详情里的顺路几站、停留和路程时间排，日期固定为 12/26（六）起 */
+  function tripFromDetail(e) {
+    const d = e && e.detail; if (!d || !Array.isArray(d.stops) || !d.stops.length) return null;
+    const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const mins = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 570; };
+    const st = d.stops.filter(x => x && x.name), two = d.span === '两天' && st.length > 1, cut = two ? Math.ceil(st.length / 2) : st.length;
+    const dates = [['2026-12-26', '周六'], ['2026-12-27', '周日']];
+    const places = st.map((x, i) => ({ id: 'p' + (i + 1), name: x.name, area: [e.city ? String(e.city).split('·').pop().trim() : '', x.type].filter(Boolean).join(' · '),
+      group: 'recommended', location_status: 'clear', headline: x.tip || x.type || '', reminders: x.open && !/现场/.test(x.open) ? [{ label: 'reminder', text: '开放 ' + x.open }] : [] }));
+    const days = (two ? [st.slice(0, cut), st.slice(cut)] : [st]).map((list, di) => {
+      let t = di ? 570 : mins(d.start);
+      const stops = list.map((x, i) => {
+        if (i) t += Math.max(0, Math.round(+x.leg || 15));
+        const stay = Math.max(15, Math.round(+x.stay || 60)), arrive = t; t += stay;
+        const nx = list[i + 1], leg = nx ? Math.max(0, Math.round(+nx.leg || 15)) : 0, idx = st.indexOf(x);
+        return { order: i + 1, place_id: 'p' + (idx + 1), name: x.name, img: idx ? (x.img || undefined) : (x.img || e.file || e.photo), headline: x.tip || '', arrive: hm(arrive), stay_min: stay, leave: hm(t),
+          next_leg: nx ? { mode: leg > 20 ? 'transit' : 'walk', minutes: leg } : null, idle_note: null, labels: /现场/.test(x.open || '') ? ['ai_judgment'] : [], booking: null };
+      });
+      return { date: dates[di][0], weekday: dates[di][1], area: d.along || e.city || '', note: null, stops };
+    });
+    const n = st.length;
+    return { task: 'plan', _pre: true,
+      summary: `按「${e.name}」排好${two ? ' 2 天' : ''} ${n} 站，${days[0].stops[0].arrive} 出发${d.best ? `，${d.best}最合适` : ''}。营业时间标「以现场为准」的出发前再确认。`,
+      sources: [], places, questions: [], trip: { days, constraints_kept: [], return_point: { name: '当前位置', estimated: true } }, unplaced: [], warnings: [] };
+  }
+  return { get, set, del, current, fileList, fileVer, prompt, sig, tripFromDetail };
 })();

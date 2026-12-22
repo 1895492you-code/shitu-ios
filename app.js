@@ -246,7 +246,7 @@ function applyGen(r, d) {
     tags: [...new Set([...(e.tags || []), ...(d.tags || [])])].slice(0, 2),
     sum: `按「${e.name}」排了 ${stops.length} 站`,
     stops: stops.map((s, i) => ({ name: String(s.name), type: String(s.type || '地点'), stay: Math.max(15, Math.round(+s.stay || 60)), leg: i ? Math.max(0, Math.round(+s.leg || 15)) : 0,
-      open: s.open || '以现场为准', first: String(s.type || '从这里开始'), tip: s.tip ? { k: 'reminder', l: '提醒', t: String(s.tip) } : null, img: i ? utile(s.name) : r.img }))
+      open: s.open || '以现场为准', first: String(s.type || '从这里开始'), tip: s.tip ? { k: 'reminder', l: '提醒', t: String(s.tip) } : null, img: i ? (typeof s.img === 'string' && s.img ? s.img : utile(s.name)) : r.img }))
   });
   if (Number.isFinite(+d.lat) && Number.isFinite(+d.lon) && +d.lat) { r.lat = +d.lat; r.lon = +d.lon; }
   if (r.filters.includes('rain') && !r.cats.includes('rain')) r.cats.push('rain');
@@ -435,10 +435,16 @@ function progress(p) {
 }
 $('runClose').addEventListener('click', () => { ctl?.abort(); });
 
-function generate(o) { aiGate('先看示例', () => runGenerate(o)); }
+// 推荐库里带了预生成行程（或有详情可以直接排）的推荐：不连 Claude，加载一下就打开
+function preTrip(rec) {
+  const e = rec?._user && rec._src; if (!e) return null;
+  return e.trip && aiStopCount(e.trip) ? e.trip : e.detail ? SHITU_RECDB.tripFromDetail(e) : null;
+}
+function generate(o) { if (preTrip(o.rec)) { runGenerate(o); return; } aiGate('先看示例', () => runGenerate(o)); }
 async function runGenerate({ rec, request, src = '', ask }) {
   agentNote();
-  const ch = await AI.channel();
+  const pre = preTrip(rec);
+  const ch = pre ? 'demo' : await AI.channel();
   const n = rec ? rec.stops.length : 0;
   const title = rec ? rec.tripTitle : ask ? askTitle(ask) : '这趟行程';
   const steps = rec
@@ -452,7 +458,7 @@ async function runGenerate({ rec, request, src = '', ask }) {
   clearInterval(runTick);
   runTick = setInterval(() => {
     const s = (Date.now() - t0) / 1000;
-    const p = ch === 'demo' ? Math.min(100, s / 2.6 * 100) : Math.min(95, 90 * (1 - Math.exp(-s / 18)) + Math.min(10, got / 400));
+    const p = ch === 'demo' ? Math.min(100, s / (pre ? 1.25 : 2.6) * 100) : Math.min(95, 90 * (1 - Math.exp(-s / 18)) + Math.min(10, got / 400));
     progress(p);
     if (ch !== 'demo' && s > 30) $('rInfo').textContent = `已经 ${s | 0} 秒，比平时久。可以继续等，或在「我的」换成更快的模型。`;
   }, 200);
@@ -463,7 +469,10 @@ async function runGenerate({ rec, request, src = '', ask }) {
     request: rec ? null : (request || ask?.req), json: j, via, day: 0 });
   try {
     let j, via = ch;
-    if (ch === 'demo') {
+    if (pre) {
+      await new Promise((ok, no) => { const t = setTimeout(ok, 1300); ctl.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('', 'AbortError')); }); });
+      j = structuredClone(pre); j._pre = true; via = 'pre';
+    } else if (ch === 'demo') {
       await new Promise((ok, no) => { const t = setTimeout(ok, 2700); ctl.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('', 'AbortError')); }); });
       j = ask?.guideId === 'g-oldnorth' ? JSON.parse(JSON.stringify(D.OLDNORTH_TRIP)) : ask && isOldtown(ask) ? localOld() : localResult(fallbackRec, rec ? null : `按「${request || ask.req}」先用示例路线排了 ${fallbackRec.stops.length} 站`);
       toast('这是示例路线，配好 key 后会按你的需求排', 3200);

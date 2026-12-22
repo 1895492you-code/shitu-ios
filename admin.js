@@ -128,7 +128,7 @@ $('list').addEventListener('click', async ev => {
   if (b.dataset.ddel) {
     const e = list.find(x => x.id === b.dataset.ddel);
     if (!arm(b, 'dd' + e.id, '再点删掉')) return;
-    delete e.detail; delete e.dsig; openDet = null; if (await save()) toast('已删掉预先生成的详情，App 会改成现场生成');
+    delete e.detail; delete e.dsig; delete e.trip; openDet = null; if (await save()) toast('已删掉预先生成的详情，App 会改成现场生成');
   }
   if (b.dataset.up) { const i = +b.dataset.up; [list[i - 1], list[i]] = [list[i], list[i - 1]]; await save(); return; }
   if (b.dataset.del) {
@@ -179,13 +179,13 @@ async function saveDet(id) {
     if (k === 'stops') {
       const st = val.split('\n').map(l => l.split('|').map(x => x.trim())).filter(a => a[0]).map(([name, type, stay, leg, open, tip], i) =>
         ({ name, type: type || '地点', stay: Math.max(15, Math.round(+stay) || 60), leg: i ? Math.max(0, Math.round(+leg) || 15) : 0, open: open || '以现场为准', tip: tip || '' }));
-      if (st.length) d.stops = st;
+      if (st.length) { const old = Object.fromEntries((e.detail.stops || []).map(x => [x.name, x.img])); st.forEach(x => { if (old[x.name]) x.img = old[x.name]; }); d.stops = st; }
     } else if (k === 'cost' || k === 'walk') d[k] = +val || 0;
     else d[k] = val;
   });
   if (!d.stops?.length) return toast('至少留一站');
-  e.detail = d; e.dsig = DB.sig(e);
-  if (await save()) toast('详情已保存到本机，发布后 App 就用这一版');
+  e.detail = d; e.dsig = DB.sig(e); e.trip = DB.tripFromDetail(e);
+  if (await save()) toast('详情和行程已保存到本机，发布后 App 就用这一版');
 }
 // 照片缩到 800px 再发给 Claude（和 App 现场生成一致）
 function small(src) {
@@ -207,7 +207,7 @@ async function genOne(e, again) {
     const out = await AI.ask(DB.prompt(e), { images: await small(e.photo), kind: 'rec' });
     if (!out) { noAi(); }
     else if (!out.json || !Array.isArray(out.json.stops) || !out.json.stops.length) toast(`「${e.name}」生成的内容不完整，再试一次`, 3600);
-    else { e.detail = out.json; e.dsig = DB.sig(e); openDet = batch ? openDet : e.id; ok = true; }
+    else { e.detail = out.json; e.dsig = DB.sig(e); e.trip = DB.tripFromDetail(e); openDet = batch ? openDet : e.id; ok = true; }
   } catch (err) { toast(`「${e.name}」没生成成功：${err.message || err}`, 4200); }
   busy.delete(e.id);
   if (ok) { await save(); if (!batch) toast(again ? `已重新生成「${e.name}」` : `「${e.name}」的详情生成好了，可以直接改`); } else draw();
@@ -243,7 +243,7 @@ const newVer = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
 // 导出或提交后，本机草稿就等于这一版线上清单
 async function markPublished(ver) { await DB.set('base', ver); window.SHITU_RECS_VER = ver; }
 function recsJs(ver) {
-  const rows = list.map(e => '  ' + JSON.stringify({ id: e.id, name: e.name, photo: e.file || e.photo, city: e.city || '', note: e.note || '', tags: e.tags || [], ...(e.detail ? { detail: e.detail, dsig: e.dsig || '' } : {}) }));
+  const rows = list.map(e => '  ' + JSON.stringify({ id: e.id, name: e.name, photo: e.file || e.photo, city: e.city || '', note: e.note || '', tags: e.tags || [], ...(e.detail ? { detail: e.detail, dsig: e.dsig || '' } : {}), ...(e.trip ? { trip: e.trip } : {}) }));
   return `/* 拾途推荐 · 数据清单（由推荐后台 admin.html 生成，${new Date().toLocaleString('zh-CN', { hour12: false })}）
  * 首页「拾途推荐」从这里随机挑卡片；点开后拾途按地点名称调 Claude 生成详情。
  * 也可以手动改：照片放进 recs/photos/，再加一行 { id, name, photo, city, note, tags }。
