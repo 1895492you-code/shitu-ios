@@ -31,6 +31,7 @@ function render(id) {
   const was = document.querySelector('.scr.on')?.id;
   document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === id));
   if (id === 's-home' && was && was !== 's-home') setTimeout(() => typeof playGreet === 'function' && playGreet(), 150);
+  if (id === 's-home' && was && was !== 's-home' && typeof drawHome === 'function') { UORDER = null; drawHome(); $('homeCards').scrollLeft = 0; }  // 每次进首页重新随机 10 条推荐
   const scr = $(id), tab = scr.dataset.tab;
   $('tabbar').classList.toggle('off', !tab);
   document.querySelectorAll('.ti').forEach(b => {
@@ -298,13 +299,13 @@ async function genUserRec(r) {
   if (S.rec === r && $('s-detail').classList.contains('on')) fillDetail(r); else setGenBtn();
   const sl = $('homeCards').scrollLeft; drawHome(); $('homeCards').scrollLeft = sl; drawList();
 }
-// 首页「拾途推荐」：库里有数据就随机挑（每次打开 App 换一次顺序），少于 3 条时补上内置示例
+// 首页「拾途推荐」：库里有数据就随机挑 10 条（每次进入首页重新随机），少于 3 条时补上内置示例
 let UORDER = null;
 function homeList() {
   const all = D.RECS.filter(r => r.cats.includes(S.chip)), u = all.filter(r => r._user), d = all.filter(r => !r._user);
   if (!u.length) return d;
   if (!UORDER) UORDER = Object.fromEntries(D.RECS.filter(r => r._user).map(r => [r.id, Math.random()]));
-  const us = u.sort((a, b) => (UORDER[a.id] ?? 1) - (UORDER[b.id] ?? 1)).slice(0, 8);
+  const us = u.sort((a, b) => (UORDER[a.id] ?? 1) - (UORDER[b.id] ?? 1)).slice(0, 10);
   return us.length >= 3 ? us : [...us, ...d];
 }
 function loadUserRecs(list) {

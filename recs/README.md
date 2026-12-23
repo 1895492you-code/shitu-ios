@@ -1,6 +1,6 @@
 # 拾途推荐 · 数据文件夹
 
-首页「拾途推荐」从这里随机挑卡片（每次打开换顺序，最多 8 张；少于 3 条时补上内置示例）。
+首页「拾途推荐」从这里随机挑卡片（每次进入首页重新随机，最多 10 张；少于 3 条时补上内置示例）。
 点开卡片，拾途按地点名称调 Claude 生成详情（亮点、介绍、怎么去、3–4 站顺序、花费），生成一次后存在浏览器里。
 没连上 Claude 时显示一份简版示例。
 
@@ -33,6 +33,33 @@
 | 朱家角古镇 | zhujiajiao.jpg | https://www.pexels.com/photo/river-between-houses-4412615/ |
 
 部分照片是同类场景的示意图（比如莫干山用的是浙江的竹林，胜利河、南宋御街用的是相似的小吃街），换成实拍可以在后台直接替换照片。
+
+## 2026-12-23 又加 20 条的照片出处（Pexels，免费可商用）
+
+| 推荐 | 文件 | Pexels 照片 |
+| --- | --- | --- |
+| 九溪十八涧 | jiuxi.jpg | https://www.pexels.com/photo/19011785/ |
+| 杭州植物园 | zhiwuyuan.jpg | https://www.pexels.com/photo/16050156/ |
+| 太子湾公园 | taiziwan.jpg | https://www.pexels.com/photo/16050142/ |
+| 宋城 | songcheng.jpg | https://www.pexels.com/photo/9275457/ |
+| 拱宸桥 · 大运河 | gongchen.jpg | https://www.pexels.com/photo/18239767/ |
+| 浙江省博物馆 · 孤山馆 | zjbwg.jpg | https://www.pexels.com/photo/30810452/ |
+| 中国茶叶博物馆 | chabo.jpg | https://www.pexels.com/photo/39405344/ |
+| 河坊街 · 清河坊 | hefang.jpg | https://www.pexels.com/photo/18690948/ |
+| 满觉陇 | manjuelong.jpg | https://www.pexels.com/photo/38407494/ |
+| 宝石山 | baoshishan.jpg | https://www.pexels.com/photo/35416950/ |
+| 六和塔 · 钱塘江 | liuhe.jpg | https://www.pexels.com/photo/30371594/ |
+| 天目里 | tianmuli.jpg | https://www.pexels.com/photo/34725021/ |
+| 良渚古城遗址公园 | liangzhu.jpg | https://www.pexels.com/photo/30685516/ |
+| 径山寺 | jingshan.jpg | https://www.pexels.com/photo/15214153/ |
+| 龙门古镇 | longmen.jpg | https://www.pexels.com/photo/33685973/ |
+| 桐庐 · 瑶琳仙境 | tonglu.jpg | https://www.pexels.com/photo/18696101/ |
+| 安吉竹海 | anji.jpg | https://www.pexels.com/photo/12736039/ |
+| 绍兴 · 鲁迅故里 | shaoxing.jpg | https://www.pexels.com/photo/37015398/ |
+| 西塘古镇 | xitang.jpg | https://www.pexels.com/photo/35769230/ |
+| 武林夜市 | wulin.jpg | https://www.pexels.com/photo/30393392/ |
+
+这 20 条每条都写好了详情和预排行程，每一站都有配图。部分是同类场景的示意图（比如良渚用的是航拍稻田，安吉用的是杭州的竹林），后台可以直接换成实拍。
 
 ## 站点配图（行程里每一站的照片）
 
