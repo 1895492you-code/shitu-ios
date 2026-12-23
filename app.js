@@ -35,6 +35,7 @@ function render(id) {
   $('tabbar').classList.toggle('off', !tab);
   document.querySelectorAll('.ti').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (id === 's-home' && typeof updBell === 'function') updBell();
+  if (id === 's-home' && typeof maybePromo === 'function') maybePromo();
   if (id === 's-mytrips') drawTrips();
   if (id === 's-me') drawMx();
   if (id === 's-dev') drawMe();
@@ -2549,4 +2550,33 @@ drawLoc();
 updBell();
 render('s-home');
 AI.channel();
+
+/* ---------- 首页弹窗：新人福利（898:55） ----------
+   首次进首页弹一次；之后从首次进入的时间算，每满 12 小时一个周期，每个周期进首页最多弹一次。
+   「立即领取」→ 交给拾途；× 关闭。?promo=1 强制弹，?promo=off 不弹。 */
+var PROMO_GAP = 12 * 3600 * 1000;
+function promoDue() {
+  const q = new URLSearchParams(location.search).get('promo');
+  if (q === 'off') return false;
+  const now = Date.now(); let first = store.get('promoFirst', 0);
+  if (!first) { first = now; store.set('promoFirst', first); }
+  const period = Math.floor((now - first) / PROMO_GAP);
+  if (q === '1') return true;
+  if (store.get('promoPeriod', -1) >= period) return false;
+  store.set('promoPeriod', period); return true;
+}
+function promoFit() { const box = $('app').getBoundingClientRect(); $('promo').style.setProperty('--pmk', Math.min(1, (box.width - 12) / 375, (box.height - 40) / 520)); }
+var promoT = 0;
+function maybePromo() {
+  clearTimeout(promoT);
+  promoT = setTimeout(() => {
+    if (!$('s-home').classList.contains('on') || document.querySelector('.sheet.on') || !$('promo').hidden) return;
+    if (!promoDue()) return;
+    promoFit(); $('promo').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('promo').classList.add('on')));
+  }, 700);
+}
+function closePromo(then) { const p = $('promo'); p.classList.remove('on'); setTimeout(() => { p.hidden = true; then?.(); }, 250); }
+$('promoX').addEventListener('click', () => closePromo());
+$('promoGo').addEventListener('click', () => closePromo(openAsk));
+if ($('s-home').classList.contains('on')) maybePromo();
 })();

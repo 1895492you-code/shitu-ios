@@ -1243,3 +1243,31 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 /* 用户头像（后台配置，随机分配） */
 .mxav.img{background:none;overflow:hidden}
 .mxav.img img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
+
+/* ---------- 首页弹窗：新人福利（Figma 901:102） ---------- */
+@font-face{font-family:"Titan One";src:url(assets/promo/titan-20.woff2) format("woff2");unicode-range:U+30-39;font-display:block}
+.promo{position:absolute;inset:0;z-index:50;background:#050c24c7;opacity:0;transition:opacity .25s}
+.promo.on{opacity:1}
+.promo[hidden]{display:none}
+.pm-box{position:absolute;left:50%;top:50%;width:375px;height:520px;margin:-260px 0 0 -187.5px;transform:scale(var(--pmk,1)) translateY(16px);transition:transform .35s cubic-bezier(.2,.9,.3,1.2)}
+.promo.on .pm-box{transform:scale(var(--pmk,1))}
+.pm-box .pa{position:absolute;margin:0;max-width:none;display:block;pointer-events:none}
+.pm-box button.pa{pointer-events:auto}
+.pm-box p.pa{white-space:nowrap;line-height:normal;font-weight:700;pointer-events:none}
+.pm-tag{border-radius:18px;border:1px solid #ffffffcc;background:linear-gradient(90deg,#c9dcff,#a9c8ff)}
+.pm-brand{font-size:14px;color:#1d4ed8}
+.pm-sub{font-size:18px;color:#1f3fa8;text-align:center}
+.pm-title{font-size:31px;font-weight:900!important;text-align:center;background:linear-gradient(90deg,#1f54f0,#3f6bff 60%,#6a5bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pm-tk{font-size:16px;color:#8a3f0c}
+.pm-n{font-family:"Titan One","Arial Black",sans-serif;font-weight:400!important;font-size:50px;letter-spacing:1px}
+.pm-n1{color:#fff;text-shadow:0 4px 8px #d2540a66}
+.pm-n2{color:#c93a05;text-shadow:0 1px 0 #c93a05,0 2px 0 #c93a05,0 3px 0 #c93a05}
+.pm-n3{background:linear-gradient(180deg,#ffc23d,#ff8a1f 45%,#f4500c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pm-go{border:0;border-radius:27px;font-family:inherit;font-size:20px;font-weight:700;line-height:1;color:#fff;cursor:pointer;background:linear-gradient(90deg,#2f8bff,#2f6bff 45%,#5b45ff);box-shadow:0 8px 18px #2f55ff73,inset 0 -4px 8px #1b2fd08c,inset 0 3px 6px #9fe8ffbf}
+.pm-go:active{transform:scale(.97)}
+.pm-orbit{width:164px;height:50px;transform:rotate(-18deg)}
+.pm-bag{filter:drop-shadow(0 9.2px 7.36px #12309a61);transform:rotate(9deg);transform-origin:50% 92%;animation:pmSway 2.6s ease-in-out infinite}
+@keyframes pmSway{0%,46%,100%{transform:rotate(9deg)}8%{transform:rotate(3deg) translateY(-3px)}16%{transform:rotate(14deg)}24%{transform:rotate(5.5deg) translateY(-1.5px)}32%{transform:rotate(11.5deg)}39%{transform:rotate(8deg)}}
+.pm-prop{filter:drop-shadow(0 6px 6px #12309a59)}
+.pm-x{border:0;background:none;padding:7px;cursor:pointer}
+.pm-x img{display:block}
