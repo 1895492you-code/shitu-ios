@@ -33,7 +33,13 @@ function render(id) {
   if (id === 's-home' && was && was !== 's-home') setTimeout(() => typeof playGreet === 'function' && playGreet(), 150);
   const scr = $(id), tab = scr.dataset.tab;
   $('tabbar').classList.toggle('off', !tab);
-  document.querySelectorAll('.ti').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('.ti').forEach(b => {
+    const on = b.dataset.tab === tab, t = b.dataset.tab, img = b.querySelector('img');
+    on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+    // 选中蓝 #2F6BFF、未选中灰 #667085，用两套图标，不用滤镜（滤镜调出来的蓝不准）
+    const src = `assets/tab-${t}${t === 'home' ? (on ? '' : '-off') : (on ? '-on' : '')}.svg`;
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+  });
   if (id === 's-home' && typeof updBell === 'function') updBell();
   if (id === 's-home' && typeof maybePromo === 'function') maybePromo();
   if (id === 's-mytrips') drawTrips();
