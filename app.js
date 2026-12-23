@@ -2554,10 +2554,12 @@ AI.channel();
 /* ---------- 首页弹窗：新人福利（898:55） ----------
    首次进首页弹一次；之后从首次进入的时间算，每满 12 小时一个周期，每个周期进首页最多弹一次。
    「立即领取」→ 交给拾途；× 关闭。?promo=1 强制弹，?promo=off 不弹。 */
-var PROMO_GAP = 12 * 3600 * 1000;
+var PROMO_GAP = 12 * 3600 * 1000, PROMO_VER = '20261223-2';
 function promoDue() {
   const q = new URLSearchParams(location.search).get('promo');
   if (q === 'off') return false;
+  // 改 PROMO_VER 就是让所有用户重新弹一次（12 小时周期从这次重新算），不动别的本地数据
+  if (store.get('promoVer', '') !== PROMO_VER) { store.set('promoVer', PROMO_VER); store.set('promoFirst', 0); store.set('promoPeriod', -1); }
   const now = Date.now(); let first = store.get('promoFirst', 0);
   if (!first) { first = now; store.set('promoFirst', first); }
   const period = Math.floor((now - first) / PROMO_GAP);
