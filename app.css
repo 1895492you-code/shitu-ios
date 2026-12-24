@@ -1201,8 +1201,13 @@ img{display:block}
 
 /* ---------- 原生 App 式滚动：顶栏、底栏固定，只有中间内容滑动 ---------- */
 html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
-/* 从主屏幕打开时铺满整屏（iOS 上 100% 可能少算状态栏的高度） */
-@media (display-mode:standalone){html,body{height:100vh}}
+/* iPhone 从主屏幕打开（html.a2hs，由 index.html 开头的脚本加）：
+   iOS 给的可视区比屏幕矮一个状态栏，超出的部分会被 fixed + overflow:hidden 的根节点裁掉，底部导航就被切了。
+   所以这里让根节点回到普通文档流，用整屏高度把可视区撑满；#app 加 transform，让各页固定在底部的按钮都以它为准。
+   系统没撑满时 --apph 会被改成实际可视高度（见 index.html），保证底部始终完整露出 */
+html.a2hs,html.a2hs body{position:static;inset:auto;overflow:visible;height:var(--apph,100lvh)}
+html.a2hs #app{height:var(--apph,100lvh);transform:translateZ(0)}
+html.a2hs .tabbar,html.a2hs .pin,html.a2hs .mask{touch-action:none}
 .scr{overscroll-behavior-y:contain}
 .pin{position:fixed!important;left:0;right:0;top:var(--st)!important;max-width:430px;margin:0 auto!important;height:44px;z-index:5;transition:background-color .18s,box-shadow .18s}
 .pin::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--st);background:inherit;pointer-events:none}

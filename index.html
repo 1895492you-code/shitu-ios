@@ -16,6 +16,24 @@
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=2">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=2">
 <link rel="stylesheet" href="app.css">
+<script>
+/* iPhone 从主屏幕打开时的高度：先按整屏铺，稍后核对；系统没给到整屏就退回实际可视高度，避免底部被切 */
+if (navigator.standalone === true) (function () {
+  var h = document.documentElement, t;
+  h.classList.add('a2hs');
+  function check() {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) return;
+    var full = document.getElementById('app').offsetHeight;
+    if (innerHeight < full - 1) h.style.setProperty('--apph', innerHeight + 'px');
+  }
+  function fit() { h.style.removeProperty('--apph'); clearTimeout(t); t = setTimeout(check, 600); }
+  addEventListener('load', fit);
+  // 键盘收起后页面可能停在被顶上去的位置，拉回原位
+  addEventListener('focusout', function () { setTimeout(function () { if (scrollY && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) scrollTo(0, 0); }, 120); });
+  addEventListener('orientationchange', fit);
+  addEventListener('resize', function () { if (h.style.getPropertyValue('--apph') && innerHeight > parseFloat(h.style.getPropertyValue('--apph')) + 1) fit(); });
+})();
+</script>
 </head>
 <body>
 <div id="app">
