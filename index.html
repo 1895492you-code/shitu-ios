@@ -11,7 +11,10 @@
 <meta name="format-detection" content="telephone=no">
 <title>拾途</title>
 <meta name="claude:search" content="拾途 iOS 手机版可交互原型：首页推荐、切换出发位置、推荐详情、交给拾途页（一句话需求、截图和链接、出行条件、返程时间和地点）、整理攻略进度、补充读不到的链接正文、正在排路线和行程结果页。由 Claude 按旅程助手 Skill 整理攻略和排单日路线，可一句话修改或撤销。类似旅行规划 App 的移动端演示。">
-<link rel="apple-touch-icon" href="assets/ic-ai30-white.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -138,6 +141,9 @@
     <div class="slist" id="rSteps"></div>
     <p class="rinfo" id="rInfo"></p>
   </div>
+  <!-- 没排成：停在这一页，输入保留 -->
+  <div class="rfail" id="rFail" role="alert" hidden><b id="rFailT"></b><p id="rFailD"></p>
+    <button class="bigbtn wide" id="rRetry">再试一次</button><button class="wbtn wide" id="rSample">先看示例路线</button></div>
 </section>
 
 <!-- ============ B-2w 路线结果 ============ -->
@@ -168,7 +174,7 @@
       <button type="button" class="micb" data-toast="语音输入在真机 App 里接入，这里先打字" aria-label="语音"><img src="assets/ic-mic22.svg" width="22" height="22" alt=""></button>
     </form>
     <div class="tfoot">
-      <div><p class="saved"><img src="assets/ic-check16-green.svg" width="16" height="16" alt=""><b>已自动保存</b><button id="undo" hidden>撤销</button></p><small id="tFoot"></small></div>
+      <div><p class="saved" id="tSaved"><img src="assets/ic-check16-green.svg" width="16" height="16" alt=""><b id="tSavedT">已自动保存</b><button id="undo" hidden>撤销</button></p><small id="tFoot"></small></div>
       <button class="bigbtn" id="tGo"><img src="assets/ic-flag18-white.svg" width="18" height="18" alt="">就这样走</button>
     </div>
   </div>
@@ -466,6 +472,7 @@
     <div id="aFilled" hidden>
       <div class="ahd"><h4>本次出行条件</h4><span><img src="assets/ic-ai15-blue.svg" width="15" height="15" alt="">可点选修改</span></div>
       <div class="cond" id="aCond"></div>
+      <p class="cfrom" id="aFrom" hidden></p>
       <div class="ret">
         <button class="rtop" id="aRetT"><b id="aRetTime">17:00 前到家</b><span class="rtag" id="aRetTag">你指定的</span></button>
         <p id="aRetDesc">安排最后一站时，预留回家路上的时间。</p>
@@ -503,6 +510,8 @@
     <div class="slist" id="oSteps"></div>
   </div>
   <div class="ofoot"><button class="bigbtn wide" id="oGo" hidden><img src="assets/ic-ai18-white2.svg" width="18" height="18" alt="">看整理结果</button><p id="oHint"></p></div>
+  <div class="rfail" id="oFail" role="alert" hidden><b>这次没整理成</b><p id="oFailD"></p>
+    <button class="bigbtn wide" id="oRetry">再试一次</button><button class="wbtn wide" id="oSample">先看示例结果</button></div>
 </section>
 
 <!-- ============ H-3 / H-3b / H-3c 攻略 Tab（Figma 807:5 / 807:101 / 807:184） ============ -->
@@ -662,6 +671,17 @@
   <button class="bigbtn wide pjback" data-close>回到行程</button>
 </div>
 
+<!-- ============ 出行日期（交给拾途 · 时间） ============ -->
+<div class="sheet" id="dateSheet" role="dialog" aria-label="哪天去">
+  <i class="grab"></i>
+  <div class="shtop"><h2>哪天去？</h2>
+    <button class="xbtn" data-close aria-label="关闭"><img src="assets/ic-x20b.svg" width="20" height="20" alt=""></button></div>
+  <p class="shdesc">点一天是当天来回，再点一天就是一段，最多 7 天。</p>
+  <div class="dqk" id="dtQuick"></div>
+  <div class="dtcal" id="dtCal"></div>
+  <button class="bigbtn wide" id="dtGo">选好日期</button>
+</div>
+
 <!-- ============ B-1b 改天数 ============ -->
 <div class="sheet" id="dSheet" role="dialog" aria-label="想玩几天">
   <i class="grab"></i>
@@ -698,6 +718,7 @@
   <div class="ststay"><img src="assets/ic-clock18.svg" width="18" height="18" alt=""><b>停留</b>
     <button class="stb" id="stMinus" aria-label="少停 15 分钟"><img src="assets/ic-minus20.svg" width="20" height="20" alt=""></button><span id="stStay"></span><button class="stb" id="stPlus" aria-label="多停 15 分钟"><img src="assets/ic-plus20.svg" width="20" height="20" alt=""></button></div>
   <p class="stnote" id="stNote"><img src="assets/ic-ai16-b7.svg" width="16" height="16" alt=""><span></span></p>
+  <div class="stwarn" id="stWarn" role="status" hidden><span id="stWarnT"></span><button id="stWarnB"></button></div>
   <button class="bigbtn wide" id="stBook"><img src="assets/ic-cal18-white.svg" width="18" height="18" alt="">去预约</button>
   <div class="stbtns"><button class="stmove" id="stMove"></button><button class="wbtn" id="stDel"><img src="assets/ic-trash18.svg" width="18" height="18" alt="">删掉这站</button></div>
 </div>
@@ -714,7 +735,7 @@
 </div>
 
 <!-- ============ 首页弹窗：新人福利（Figma 898:55 / 901:102） ============ -->
-<div class="promo" id="promo" role="dialog" aria-modal="true" aria-label="新人福利" hidden>
+<div class="promo" id="promo" role="dialog" aria-modal="true" aria-label="看看拾途怎么排" hidden>
   <div class="pm-box">
     <img class="pa" src="assets/promo/glow.svg" alt="" style="left:0;top:6px;width:375px;height:510px">
     <div class="pa pm-tag" style="left:29px;top:98px;width:176px;height:80px"></div>
@@ -722,9 +743,10 @@
     <img class="pa" src="assets/promo/star-a.svg" alt="" style="left:47px;top:111px;width:12px;height:12px">
     <p class="pa pm-brand" style="left:69px;top:108.5px">拾途旅游助手</p>
     <div class="pa" style="left:26px;top:136px;width:323px;height:302px"><img class="pa" src="assets/promo/card.svg" alt="" style="inset:-5.96% -9.91% -15.23% -9.91%;width:auto;height:auto"></div>
-    <p class="pa pm-sub" style="left:0;right:0;top:191.8px">新人注册 · 行程攻略</p>
-    <p class="pa pm-title" style="left:0;right:0;top:217.73px">AI 辅助次数免费送</p>
+    <p class="pa pm-sub" style="left:0;right:0;top:191.8px" id="pmSub">新人注册 · 行程攻略</p>
+    <p class="pa pm-title" style="left:0;right:0;top:217.73px" id="pmTitle">AI 辅助次数免费送</p>
     <div class="pa" style="left:48px;top:274px;width:279px;height:68px"><img class="pa" src="assets/promo/ticket.svg" alt="" style="inset:-11.03% -4.48% -25.74% -4.48%;width:auto;height:auto"></div>
+    <p class="pa pm-tk pm-demo" style="left:48px;right:48px;top:296px;text-align:center">周六带爸妈逛老城，5 点前回家</p>
     <p class="pa pm-tk" style="left:68.06px;top:298.02px">限量新人福利，免费</p>
     <p class="pa pm-tk" style="left:290.09px;top:298.02px">次</p>
     <p class="pa pm-n pm-n1" style="left:217.03px;top:273.8px">20</p>
@@ -781,6 +803,8 @@
 <script src="recs-db.js"></script>
 <script src="weather.js"></script>
 <script src="loc.js"></script>
+<script src="logic.js"></script>
 <script src="app.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

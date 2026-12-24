@@ -513,7 +513,7 @@ img{display:block}
 .gill .src i{width:40px;height:40px;border-radius:10px;flex:none;background-repeat:no-repeat}
 .gill .src b{display:block;font-size:13px;line-height:20px;font-weight:500}
 .gill .src small{display:block;font-size:12px;line-height:18px;color:var(--muted);margin-top:4px}
-.gill .pin{position:absolute;left:252px;top:186px;display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:99px;background:var(--blue);color:#fff;font-size:13px;line-height:20px;font-weight:500;box-shadow:var(--sh-blue)}
+.gill .gpin{position:absolute;left:252px;top:186px;display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:99px;background:var(--blue);color:#fff;font-size:13px;line-height:20px;font-weight:500;box-shadow:var(--sh-blue)}
 .gempty{text-align:center;margin-top:24px}
 .gempty h2{font-size:24px;line-height:34px;font-weight:700}
 .gempty p{font-size:14px;line-height:22px;color:var(--muted);margin-top:14px}
@@ -952,8 +952,8 @@ img{display:block}
 .lvin .vst{position:absolute;display:flex;align-items:center;justify-content:center}
 .lvin .vst i{font-style:normal;font-size:9.9px;line-height:14.4px;color:var(--muted);white-space:nowrap}
 .lvin .lab{position:absolute;background:#fff;border-radius:9px;padding:3.6px 6.3px;font-size:12.6px;line-height:19.8px;font-weight:500;box-shadow:0 1.1px 3.6px #17294a2b;white-space:nowrap}
-.lvin .pin{position:absolute;width:20.7px;height:20.7px;border-radius:99px;background:var(--blue);border:1.6px solid #fff;box-shadow:0 1.4px 4.5px #17294a40;color:#fff;font-size:10.8px;line-height:17.5px;font-weight:500;text-align:center}
-.lvin .pin.g,.lvin .pin.ok:not(:has(+.chk)){background:var(--green)}
+.lvin .lpin{position:absolute;width:20.7px;height:20.7px;border-radius:99px;background:var(--blue);border:1.6px solid #fff;box-shadow:0 1.4px 4.5px #17294a40;color:#fff;font-size:10.8px;line-height:17.5px;font-weight:500;text-align:center}
+.lvin .lpin.g,.lvin .lpin.ok:not(:has(+.chk)){background:var(--green)}
 .lvin .chk{position:absolute;width:12.6px;height:12.6px;border-radius:99px;background:var(--green);border:1.4px solid #fff;box-shadow:0 .9px 2.7px #17294a26}
 .lvin .chk img{position:absolute;inset:-1.4px;width:12.6px;height:12.6px}
 .lvin .ar{position:absolute;display:grid;place-items:center}
@@ -1201,6 +1201,8 @@ img{display:block}
 
 /* ---------- 原生 App 式滚动：顶栏、底栏固定，只有中间内容滑动 ---------- */
 html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+/* 从主屏幕打开时铺满整屏（iOS 上 100% 可能少算状态栏的高度） */
+@media (display-mode:standalone){html,body{height:100vh}}
 .scr{overscroll-behavior-y:contain}
 .pin{position:fixed!important;left:0;right:0;top:var(--st)!important;max-width:430px;margin:0 auto!important;height:44px;z-index:5;transition:background-color .18s,box-shadow .18s}
 .pin::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--st);background:inherit;pointer-events:none}
@@ -1268,3 +1270,37 @@ html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:
 .pm-prop{filter:drop-shadow(0 6px 6px #12309a59)}
 .pm-x{border:0;background:none;padding:7px;cursor:pointer}
 .pm-x img{display:block}
+
+/* ---------- 2026-12-24 评审修复 ---------- */
+.rfail{position:relative;margin:28px 20px calc(24px + var(--sb));background:var(--subtle);border-radius:22px;padding:20px}
+.rfail b{display:block;font-size:17px;line-height:26px;font-weight:600}
+.rfail p{font-size:14px;line-height:22px;color:var(--muted);margin:6px 0 18px;white-space:pre-line}
+.rfail .wbtn{margin-top:10px}
+.failed .steps,.failed .rpills,.failed .ofoot{display:none}
+.failed .aib{animation:none;background:var(--sec)}
+.note .opts .pri{background:var(--action);color:#fff;min-height:44px;padding:6px 18px}
+.saved.sample img{display:none}
+.stwarn{display:flex;align-items:center;gap:12px;background:var(--coral-soft);border-radius:16px;padding:10px 10px 10px 14px;margin-top:12px;font-size:13px;line-height:20px;color:var(--ink)}
+.stwarn[hidden]{display:none}
+.stwarn span{flex:1}
+.stwarn button{flex:none;height:44px;padding:0 14px;border-radius:22px;background:#fff;color:var(--action);font-size:14px;font-weight:500}
+#pAll .note{margin-top:14px}
+.cond b.sm{font-size:13px}
+.cfrom{font-size:12px;line-height:18px;color:var(--sec);margin-top:10px}
+.dqk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.dqk button{height:44px;border-radius:22px;background:var(--subtle);font-size:14px}
+.dqk button[aria-pressed=true]{background:var(--ink);color:#fff}
+.dtcal{display:grid;grid-template-columns:repeat(7,1fr);margin:16px 0 20px;text-align:center}
+.dtcal i{font-style:normal;font-size:12px;line-height:24px;color:var(--sec)}
+.dtcal .mo{grid-column:1/-1;text-align:left;font-size:14px;line-height:30px;font-weight:500}
+.dtcal button{height:44px;font-size:15px;border-radius:12px;position:relative;color:var(--ink)}
+.dtcal button:disabled{opacity:.3}
+.dtcal button small{position:absolute;left:0;right:0;bottom:1px;font-size:10px;line-height:12px;color:var(--action)}
+.dtcal .dmid{background:var(--blue-soft);border-radius:0}
+.dtcal .on{background:var(--action);color:#fff;font-weight:600}
+.dtcal .on small{color:#fff}
+.dtcal .s:not(.e){border-radius:12px 0 0 12px}
+.dtcal .e:not(.s){border-radius:0 12px 12px 0}
+.pm-demo{display:none}
+.promo.nofree .pm-tk,.promo.nofree .pm-n{display:none}
+.promo.nofree .pm-demo{display:block}

@@ -348,7 +348,7 @@ function basePayload(task, request) {
     task, request,
     preferences: (P => ({ pace: P.pace, transport: P.transport === '步行为主' ? '步行为主 + 公共交通' : P.transport, budget: P.budget }))(prefs()),
     location: { name: locName(), source: S.loc.source, ...(Number.isFinite(S.loc.lat) ? { lat: +S.loc.lat.toFixed(4), lon: +S.loc.lon.toFixed(4) } : {}) },
-    today: '2026-12-20 周日',
+    today: `${realToday()} ${SHITU_LOGIC.wdOf(realToday())}`,
     ...wxPayload()
   };
 }
@@ -448,7 +448,7 @@ function setRun(rec, title, n, steps) {
   $('rStops').textContent = rec ? (rec.pill || `${rec.along}走 ${n} 站`) : '交给拾途';
   $('rWalkP').hidden = !rec; if (rec) $('rWalk').textContent = `步行 ${rec.walk} km`;
   $('rInfo').textContent = '';
-  S.steps = steps; progress(0);
+  S.steps = steps; progress(0); runFail = null; document.querySelector('#s-run h3').textContent = '拾途正在排'; $('s-run').classList.remove('failed'); $('rFail').hidden = true;
 }
 function progress(p) {
   p = Math.max(0, Math.min(100, p));
@@ -457,7 +457,26 @@ function progress(p) {
   $('rSteps').innerHTML = S.steps.map((s, i) => `<div class="st ${i < k ? 'done' : i === k ? 'now' : 'todo'}"><i>${i < k ? '<img src="assets/ic-check14-white.svg" width="14" height="14" alt="">' : ''}</i><span>${esc(s)}</span>${i === k ? '<em>进行中</em>' : ''}</div>`).join('');
   $('rEta').textContent = p >= 70 ? '快好了，约 3 秒' : '正在排，稍等一下';
 }
-$('runClose').addEventListener('click', () => { ctl?.abort(); });
+$('runClose').addEventListener('click', () => { if (runFail) { runFail = null; back(); return; } ctl?.abort(); });
+
+/* 没排成：停在这一页说清原因，由用户决定重试还是看示例，不自动塞一条示例路线 */
+let runFail = null;
+const errText = e => /failed to fetch|networkerror|load failed|network/i.test(e?.message || '') ? '网络没连上，检查一下再试。' : /40[13]/.test(e?.message || '') ? 'AI 接口没通过验证，看看「关于拾途 → AI 接口」里的 key。' : /429|529|overload/i.test(e?.message || '') ? '现在用的人太多，稍等一会儿再试。' : `${e?.message || e}`;
+function showRunFail(t, d, again, sample) {
+  runFail = { again, sample }; $('s-run').classList.add('failed'); $('rFail').hidden = false;
+  document.querySelector('#s-run h3').textContent = '没排成'; $('rTitle').textContent = '这次没排成'; $('rSub').textContent = '你写的要求和攻略都还在'; $('rFailT').textContent = t; $('rFailD').textContent = d;
+  $('s-run').scrollTop = 0; clearTimeout(toastT); $('toast').classList.remove('on');
+}
+$('rRetry').addEventListener('click', () => { const f = runFail; runFail = null; f?.again(); });
+$('rSample').addEventListener('click', () => { const f = runFail; runFail = null; f?.sample(); });
+// 排好就存进「行程」。示例路线不算用户的行程，点「就这样走」才存
+const tripSig = j => tripDays(j).map(d => d.date + dayStops(d).map(s => s.name + s.arrive).join()).join('|');
+const isSaved = T => !!T && (T.past || S.trips.some(t => t.id === T.id));
+function keepTrip(T) {
+  const same = T.fromRec && S.trips.find(t => t.fromRec && t.recId === T.recId && tripSig(t.json) === tripSig(T.json));
+  if (same) T.id = same.id;  // 同一条推荐重复生成、又没改过，不存成两份
+  saveTrip(T);
+}
 
 // 推荐库里带了预生成行程（或有详情可以直接排）的推荐：不连 Claude，加载一下就打开
 function preTrip(rec) {
@@ -465,10 +484,10 @@ function preTrip(rec) {
   return e.trip && aiStopCount(e.trip) ? e.trip : e.detail ? SHITU_RECDB.tripFromDetail(e) : null;
 }
 function generate(o) { if (preTrip(o.rec)) { runGenerate(o); return; } aiGate('先看示例', () => runGenerate(o)); }
-async function runGenerate({ rec, request, src = '', ask }) {
-  agentNote();
+async function runGenerate({ rec, request, src = '', ask, sample }) {
+  if (!sample) agentNote();
   const pre = preTrip(rec);
-  const ch = pre ? 'demo' : await AI.channel();
+  const ch = pre || sample ? 'demo' : await AI.channel();
   const n = rec ? rec.stops.length : 0;
   const title = rec ? rec.tripTitle : ask ? askTitle(ask) : '这趟行程';
   const steps = rec
@@ -499,7 +518,6 @@ async function runGenerate({ rec, request, src = '', ask }) {
     } else if (ch === 'demo') {
       await new Promise((ok, no) => { const t = setTimeout(ok, 2700); ctl.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('', 'AbortError')); }); });
       j = ask?.guideId === 'g-oldnorth' ? JSON.parse(JSON.stringify(D.OLDNORTH_TRIP)) : ask && isOldtown(ask) ? localOld() : localResult(fallbackRec, rec ? null : `按「${request || ask.req}」先用示例路线排了 ${fallbackRec.stops.length} 站`);
-      toast('这是示例路线，配好 key 后会按你的需求排', 3200);
     } else {
       const payload = rec ? recPayload(rec) : ask ? askPlanPayload(ask) : askPayload(request, src);
       const r = await AI.run(payload, { signal: ctl.signal, onText: t => { got = t.length; }, images: ask ? askImages(ask) : [] });
@@ -509,7 +527,8 @@ async function runGenerate({ rec, request, src = '', ask }) {
       if (r.truncated) toast('回答被截断了，可以在「我的」换个模型再试');
     }
     clearInterval(runTick); progress(100);
-    S.hist = []; S.trip = mk(j, via); if (ask?.guideId) guidePlanned(ask.guideId);
+    S.hist = []; S.trip = mk(j, via); S.trip.sample = via === 'demo' && !rec && !ask?.guideId; S.trip.showcase = !!sample;
+    if (!S.trip.sample) keepTrip(S.trip); if (ask?.guideId) guidePlanned(ask.guideId);
     if (via === 'proxy') setTimeout(quotaNote, 900);
     if (ask) saveAskHist(ask);
     await new Promise(r => setTimeout(r, 350));
@@ -517,22 +536,11 @@ async function runGenerate({ rec, request, src = '', ask }) {
   } catch (e) {
     clearInterval(runTick);
     if (e.name === 'AbortError') { back(); toast('已取消，没有保存'); return; }
-    if (e.name === 'EmptyRoute' || e instanceof SyntaxError || /JSON/.test(e.message || '')) {
-      // 结果空或格式不对：不存空行程，说明原因，让用户选重试或先看示例
-      const again = { rec, request, src, ask };
-      back();
-      openCf({ t: e.name === 'EmptyRoute' ? '这次没排出路线' : 'Claude 的回答格式不对',
-        d: (e.name === 'EmptyRoute' ? emptyReason(e.j, e.truncated) : 'Claude 这次没按约定的格式回答，没法显示成路线。') + '\n输入已保留，可以再试一次。',
-        cards: '', a: '再试一次', b: '先看示例',
-        A: () => runGenerate(again),
-        B: () => { S.hist = []; S.trip = mk(ask && isOldtown(ask) ? localOld() : localResult(fallbackRec), 'demo'); if (!ask) S.trip.title = rec ? rec.tripTitle : '示例路线'; openTripView(S.trip); toast('这是示例路线'); } });
-      return;
-    }
-    // 没排成：给示例路线兜底，不让用户白等
-    S.hist = []; S.trip = mk(ask && isOldtown(ask) ? localOld() : localResult(fallbackRec), 'demo'); if (!ask) S.trip.title = rec ? rec.tripTitle : '示例路线';
-    if (ask?.guideId) guidePlanned(ask.guideId);
-    openTripView(S.trip, true);
-    toast(`没排成：${e.message || e}。先给你示例路线，输入已保留`, 4200);
+    const again = { rec, request, src, ask }, empty = e.name === 'EmptyRoute', fmt = e instanceof SyntaxError || /JSON/.test(e.message || '');
+    showRunFail(empty ? '没有排出站点' : fmt ? 'Claude 的回答格式不对' : '没连上或中途断了',
+      empty ? emptyReason(e.j, e.truncated) : fmt ? 'Claude 这次没按约定的格式回答，没法显示成路线。' : errText(e),
+      () => runGenerate(again),
+      () => { S.hist = []; S.trip = mk(ask && isOldtown(ask) ? localOld() : localResult(fallbackRec), 'demo'); S.trip.sample = !rec; if (rec) keepTrip(S.trip); if (!ask) S.trip.title = rec ? rec.tripTitle : '示例路线'; openTripView(S.trip, true); });
   }
 }
 function pickRec(req = '') {
@@ -586,7 +594,7 @@ function drawTrip() {
   const ask = T.ask, lastLeave = st[st.length - 1]?.leave;
   $('tSum').textContent = ask ? (j._back || (lastLeave && ask.ret ? `${lastLeave} 返程，${ask.ret} 前到家` : (j.summary || '按你的要求排好了'))) : (j.summary || rec?.sum || '');
   $('tSumEm').textContent = ask ? '改条件' : '看推荐';
-  $('tNotes').innerHTML = noteHtml(j);
+  $('tNotes').innerHTML = (T.sample ? `<div class="note"><b>这是示例路线</b>${T.showcase ? `例子里的要求是「${esc(T.ask.req.replace(/。$/, ''))}」，没有存进「行程」。` : '不是按你的要求排的，也没有存进「行程」。'}${T.ask ? `<div class="opts"><button class="pri" data-reask>${T.showcase ? '说说我想去哪' : '回去按我的要求排'}</button></div>` : ''}</div>` : '') + noteHtml(j);
   $('tDays').innerHTML = days.length > 1 ? days.map((x, i) => `<button data-d="${i}" aria-pressed="${i === T.day}">D${i + 1} ${esc((x.date || '').slice(5).replace('-', '/'))} ${esc(x.weekday)}</button>`).join('') : '';
   const first = st[0]?.arrive, last = st[st.length - 1]?.leave;
   $('tLine').textContent = [d.weekday || '周六', `${st.length} 站`, first && last ? `${first}–${last}` : ''].filter(Boolean).join(' · ');
@@ -603,13 +611,15 @@ function drawTrip() {
   const nAll = days.reduce((a, x) => a + x.stops.length, 0);
   $('tFoot').textContent = rec && T.fromRec ? `${rec.span} ${nAll} 站 · 约 ¥${rec.cost} / 人` : j._foot || (ask?.ret ? `${ask.ret} 前到家 · ${days.length} 天 ${nAll} 站` : `${days.length} 天 ${nAll} 站`) + (T.via === 'demo' && !j._foot ? ' · 示例路线' : '');
   $('undo').hidden = !S.hist.length;
+  $('tSaved').classList.toggle('sample', !isSaved(T)); $('tSavedT').textContent = isSaved(T) ? '已自动保存' : T.sample ? '示例，没有保存' : '还没保存';
 }
+$('tNotes').addEventListener('click', e => { if (!e.target.closest('[data-reask]')) return; if (!S.trip.showcase) S.ask.req = S.trip.ask.req; openAsk(); });
 $('tDays').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; S.trip.day = +b.dataset.d; drawTrip(); });
 $('tSumBtn').addEventListener('click', () => { const r = recById(S.trip?.recId); if (S.trip?.ask) { S.ask.req = S.trip.ask.req; show('s-ask'); return; } if (S.trip?.fromRec && r) openDetail(r); else toast(S.trip?.json?.summary || '这条路线来自你的需求', 4000); });
 $('tGo').addEventListener('click', () => {
   const T = S.trip; if (!T) return;
-  S.trips = [{ ...T, savedAt: Date.now() }, ...S.trips.filter(x => x.id !== T.id)].slice(0, 20); store.set('trips', S.trips);
-  toast('已存到「行程」，出发前一晚会提醒你'); stack = ['s-home', 's-mytrips']; render('s-mytrips');
+  saveTrip(T);
+  toast('就按这个走，出发前一晚会提醒你'); stack = ['s-home', 's-mytrips']; render('s-mytrips');
 });
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-say]'); if (s) { $('say').value = s.dataset.say; $('say').focus(); return; }
@@ -639,7 +649,7 @@ async function edit(request) {
     if (okTrip && !j.rejected) { S.hist.push(T.json); S.hist = S.hist.slice(-8); }
     else { if (!okTrip) { j.trip = T.json.trip; if (!j.rejected) j.rejected = { reason: j.summary || 'Claude 这次没给出调整后的路线，原路线没动', options: [] }; } if (!j.places && T.json.places) j.places = T.json.places; }
     if (j.focus_day && j.trip?.days) T.day = Math.max(0, j.trip.days.findIndex(d => d.date === j.focus_day));
-    T.json = { ...j, _suggest: T.json._suggest }; T.via = r.via; onPlan ? drawPlan() : drawTrip();
+    T.json = { ...j, _suggest: T.json._suggest }; T.via = r.via; if (isSaved(T)) saveTrip(T); onPlan ? drawPlan() : drawTrip();
     toast(j.rejected ? (onPlan ? `这次没改：${j.rejected.reason || ''}` : '这次没改，看看上面的选项') : (j.summary || '改好了'), 3600);
     return j;
   } catch (e) { toast(e.name === 'AbortError' ? '已取消，路线没动' : `没改成：${e.message || e}`); return null; }
@@ -647,7 +657,7 @@ async function edit(request) {
 }
 $('sayForm').addEventListener('submit', e => { e.preventDefault(); const v = $('say').value.trim(); if (!v) { $('say').focus(); return; } $('say').value = ''; $('say').blur(); edit(v); });
 $('tBusyStop').addEventListener('click', () => editCtl?.abort());
-$('undo').addEventListener('click', () => { if (!S.hist.length) return; S.trip.json = S.hist.pop(); drawTrip(); toast('已撤销，回到改之前的路线'); });
+$('undo').addEventListener('click', () => { if (!S.hist.length) return; S.trip.json = S.hist.pop(); if (isSaved(S.trip)) saveTrip(S.trip); drawTrip(); toast('已撤销，回到改之前的路线'); });
 
 /* ---------- 我的 ---------- */
 async function drawMe() {
@@ -786,23 +796,27 @@ $('enableGeo').addEventListener('click', () => { S.geoOff = false; drawLocSheet(
 
 /* ================= 803 · 交给拾途（A-1 / A-1a / A-1e / A-1f） ================= */
 const COND = {
-  time: { ic:'clock15', l:'时间', opts:['周六', '周日', '今天', '明天'] },
+  time: { ic:'clock15', l:'时间', opts:[] },
   with: { ic:'users15', l:'同行', opts:['一个人', '和爸妈', '和朋友', '带孩子', '两个人'] },
   pace: { ic:'leaf15', l:'节奏', opts:['轻松', '适中', '紧凑'] },
   budget: { ic:'coin15', l:'预算', opts:[null, '¥100 内', '¥300 内', '不限'] }
 };
 const RET_OPTS = [null, '16:00', '17:00', '18:00', '20:00'];
 S.ask = store.get('askDraft', null) || { req: '', atts: [], over: {}, retOver: undefined, retPlace: null };
+// 旧草稿和历史里存的是「周六」这种字，或者日期已经过了：不再用
+function cleanOver(o) { const x = { ...(o || {}) }; if (!x.time?.end || x.time.end < SHITU_LOGIC.isoOf(new Date())) delete x.time; return x; }
+S.ask.over = cleanOver(S.ask.over);
 S.ask.atts = (S.ask.atts || []).filter(a => a.kind !== 'img' || a.demo); // 截图不存本机，刷新后只留示例
 let attSeq = 1;
 const saveDraft = () => store.set('askDraft', { ...S.ask, atts: S.ask.atts.filter(a => a.kind !== 'img' || a.demo).map(a => a.kind === 'img' ? { ...a } : a) });
 
+const realToday = () => SHITU_LOGIC.isoOf(new Date());
 function parseReq(t = '') {
   const c = {};
-  c.time = /周日|星期日|星期天|周天/.test(t) ? '周日' : /明天/.test(t) ? '明天' : /今天/.test(t) ? '今天' : '周六';
-  c.with = /爸妈|父母|老人|爸爸|妈妈/.test(t) ? '和爸妈' : /孩子|娃|宝宝|小朋友/.test(t) ? '带孩子' : /朋友|闺蜜|兄弟|同事/.test(t) ? '和朋友' : /对象|男朋友|女朋友|老婆|老公|约会/.test(t) ? '两个人' : /一个人|自己/.test(t) ? '一个人' : null;
+  t = SHITU_LOGIC.num(t); c.time = SHITU_LOGIC.parseDate(t, realToday());
+  c.with = /爸妈|父母|老人|爸爸|妈妈/.test(t) ? '和爸妈' : /孩子|娃|宝宝|小朋友|一家[三四3-5]口/.test(t) ? '带孩子' : /朋友|闺蜜|兄弟|同事/.test(t) ? '和朋友' : /对象|男朋友|女朋友|老婆|老公|约会/.test(t) ? '两个人' : /一个人|自己/.test(t) ? '一个人' : null;
   c.pace = /别太累|轻松|慢慢|不赶|休闲|悠闲/.test(t) ? '轻松' : /多去|紧凑|特种兵|多逛/.test(t) ? '紧凑' : '适中';
-  const m = t.match(/(\d{2,5})\s*(?:元|块)/); c.budget = m ? `¥${m[1]} 内` : /穷游|省钱|便宜/.test(t) ? '¥100 内' : null;
+  const m = t.match(/(\d{2,5})\s*(?:元|块|以内)/) || t.match(/预算\s*(?:大概|大约|约|是|在)?\s*[¥￥]?\s*(\d{2,5})/); c.budget = m ? `¥${m[1]} 内` : /穷游|省钱|便宜/.test(t) ? '¥100 内' : null;
   const r = t.match(/(上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})\s*(?:[:：](\d{2})|点\s*(半)?)?\s*(?:钟)?\s*(?:之)?前\s*(?:要|得)?\s*(?:回|到家|返)/);
   if (r) { let h = +r[2]; if (/下午|傍晚|晚上/.test(r[1] || '') && h < 12) h += 12; else if (!r[1] && h <= 9) h += 12; c.ret = `${String(h).padStart(2, '0')}:${r[3] || (r[4] ? '30' : '00')}`; } else c.ret = null;
   return c;
@@ -810,8 +824,9 @@ function parseReq(t = '') {
 function askState() {
   const A = S.ask, p = parseReq(A.req), cond = {};
   for (const k in COND) cond[k] = k in A.over ? A.over[k] : p[k];
+  const date = cond.time || null; cond.time = SHITU_LOGIC.dateLabel(date);
   const ret = A.retOver !== undefined ? A.retOver : p.ret;
-  return { req: A.req.trim(), atts: A.atts, cond, ret, retBy: A.retOver !== undefined ? 'you' : p.ret ? 'text' : null, retPlace: A.retPlace };
+  return { req: A.req.trim(), atts: A.atts, cond, date, ret, retBy: A.retOver !== undefined ? 'you' : p.ret ? 'text' : null, retPlace: A.retPlace };
 }
 const hm = t => { const [h, m] = t.split(':').map(Number); return `${h < 12 ? '上午' : h < 18 ? '下午' : '晚上'} ${h > 12 ? h - 12 : h} 点${m ? (m === 30 ? '半' : ` ${m} 分`) : ''}`; };
 
@@ -838,7 +853,9 @@ function drawAsk() {
   $('aLead').textContent = hasReq ? '一句话、截图或小红书链接都行。排好后你再改。' : '可以先写要求再加截图，也可以只粘贴攻略。';
   $('aEmpty').hidden = hasReq; $('aFilled').hidden = !hasReq;
   if (hasReq) {
-    $('aCond').innerHTML = Object.entries(COND).map(([k, c]) => `<button data-cond="${k}"><i><img src="assets/ic-${c.ic}.svg" width="15" height="15" alt="">${c.l}</i><b class="${st.cond[k] ? '' : 'unset'}">${esc(st.cond[k] || '未设置')}</b></button>`).join('');
+    $('aCond').innerHTML = Object.entries(COND).map(([k, c]) => `<button data-cond="${k}"><i><img src="assets/ic-${c.ic}.svg" width="15" height="15" alt="">${c.l}</i><b class="${st.cond[k] ? (k === 'time' ? 'sm' : '') : 'unset'}">${esc(st.cond[k] || (k === 'time' ? '选日期' : '未设置'))}</b></button>`).join('');
+    const pd = 'time' in S.ask.over ? null : st.date, sat = SHITU_LOGIC.nextSat(realToday());
+    $('aFrom').hidden = !!st.date && !pd; $('aFrom').textContent = pd ? `从「${pd.from}」认出 ${SHITU_LOGIC.dateLabel(pd)}，不对就点「时间」改` : `没看出哪天去。不选的话，先按最近的周六 ${SHITU_LOGIC.dateLabel({ start: sat, end: sat }).split(' ')[0]} 估算`;
     $('aRetTime').textContent = st.ret ? `${st.ret} 前到家` : '返程时间不限';
     $('aRetTag').textContent = st.ret ? (st.retBy === 'you' ? '你改的' : '你指定的') : '点这里设';
     $('aRetDesc').textContent = st.ret ? '安排最后一站时，预留回家路上的时间。' : '要按时回家就点一下，拾途会预留路上的时间。';
@@ -855,11 +872,43 @@ function drawAsk() {
 }
 function fitReq() { const t = $('aReq'); t.style.height = 'auto'; t.style.height = Math.min(132, Math.max(44, t.scrollHeight)) + 'px'; }
 function openAsk() { show('s-ask'); $('s-ask').scrollTop = 0; }
-$('aReq').addEventListener('input', () => { S.ask.req = $('aReq').value; drawAsk(); });
+// 后写的话算数：新写的内容改了某个条件，就不再用之前手动选的
+$('aReq').addEventListener('input', () => {
+  const was = parseReq(S.ask.req), now = parseReq($('aReq').value), J = JSON.stringify;
+  for (const k in COND) if (k in S.ask.over && now[k] && J(was[k] && { ...was[k], from: 0 }) !== J({ ...now[k], from: 0 })) delete S.ask.over[k];
+  if (now.ret && now.ret !== was.ret) S.ask.retOver = undefined;
+  S.ask.req = $('aReq').value; drawAsk();
+});
 $('aCond').addEventListener('click', e => {
-  const b = e.target.closest('[data-cond]'); if (!b) return; const k = b.dataset.cond, o = COND[k].opts, cur = askState().cond[k];
+  const b = e.target.closest('[data-cond]'); if (!b) return; const k = b.dataset.cond; if (k === 'time') { openDate(); return; } const o = COND[k].opts, cur = askState().cond[k];
   S.ask.over[k] = o[(o.indexOf(cur) + 1) % o.length]; drawAsk();
 });
+/* 哪天去：点一天是单日，再点一天是一段 */
+let dtSel = null, dtHalf = false;
+function openDate() { const d = askState().date; dtSel = d ? { start: d.start, end: d.end } : null; dtHalf = false; drawDate(); sheet('dateSheet'); }
+function drawDate() {
+  const L = SHITU_LOGIC, t = realToday(), sat = L.nextSat(t), wd = new Date(t + 'T12:00:00').getDay();
+  const Q = [['今天', t, t], ['明天', L.addDays(t, 1), L.addDays(t, 1)], ['这周末', wd === 0 ? t : sat, wd === 0 ? t : L.addDays(sat, 1)], ['下周末', L.addDays(wd === 0 ? L.addDays(t, -1) : sat, 7), L.addDays(wd === 0 ? t : L.addDays(sat, 1), 7)]];
+  $('dtQuick').innerHTML = Q.map(([l, a, b]) => `<button data-a="${a}" data-b="${b}" aria-pressed="${dtSel?.start === a && dtSel?.end === b}">${l}</button>`).join('');
+  let h = ['一', '二', '三', '四', '五', '六', '日'].map(x => `<i>${x}</i>`).join(''), d = L.addDays(t, -((wd + 6) % 7)), mo = '';
+  const last = [L.addDays(t, 41), dtSel?.end || t].sort()[1];
+  for (; d <= last; d = L.addDays(d, 1)) {
+    const m = d.slice(0, 7), col = (new Date(d + 'T12:00:00').getDay() + 6) % 7;
+    if (m !== mo && (d >= t)) { mo = m; h += `<span class="mo">${+m.slice(0, 4)} 年 ${+m.slice(5)} 月</span>` + '<span></span>'.repeat(col); }
+    if (d < t) continue;
+    const s = dtSel?.start === d, e = dtSel?.end === d, mid = dtSel && d > dtSel.start && d < dtSel.end;
+    h += `<button data-d="${d}" class="${[s || e ? 'on' : '', s ? 's' : '', e ? 'e' : '', mid ? 'dmid' : ''].join(' ')}" aria-pressed="${!!(s || e || mid)}" aria-label="${+d.slice(5, 7)} 月 ${+d.slice(8)} 日 ${L.wdOf(d)}">${+d.slice(8)}${d === t ? '<small>今天</small>' : ''}</button>`;
+  }
+  $('dtCal').innerHTML = h; $('dtGo').disabled = !dtSel; $('dtGo').textContent = dtSel ? `就去 ${L.dateLabel(dtSel)}` : '选好日期';
+}
+$('dtQuick').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; dtSel = { start: b.dataset.a, end: b.dataset.b }; dtHalf = false; drawDate(); });
+$('dtCal').addEventListener('click', e => {
+  const b = e.target.closest('[data-d]'); if (!b) return; const d = b.dataset.d;
+  if (dtHalf && d !== dtSel.start) { const [a, z] = [dtSel.start, d].sort(); if (z > SHITU_LOGIC.addDays(a, 6)) { toast('最多排 7 天，已从这天重新选'); dtSel = { start: d, end: d }; } else { dtSel = { start: a, end: z }; dtHalf = false; } }
+  else { dtSel = { start: d, end: d }; dtHalf = true; }
+  drawDate(); $('dtCal').querySelector(`[data-d="${d}"]`)?.focus();
+});
+$('dtGo').addEventListener('click', () => { if (!dtSel) return; S.ask.over.time = { ...dtSel }; closeSheet(); drawAsk(); });
 $('aRetT').addEventListener('click', () => { const cur = askState().ret; S.ask.retOver = RET_OPTS[(RET_OPTS.indexOf(cur) + 1) % RET_OPTS.length]; drawAsk(); });
 $('aRetP').addEventListener('click', openRet);
 $('aAtt').addEventListener('click', e => {
@@ -900,7 +949,7 @@ $('askHist').addEventListener('click', () => {
   $('histList').innerHTML = list.map((x, i) => `<button data-h="${i}">${esc(x.req)}<small>${x.demo ? '示例 · 带 1 张小红书截图' : new Date(x.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small></button>`).join('');
   $('histList').onclick = e => {
     const b = e.target.closest('[data-h]'); if (!b) return; const x = list[+b.dataset.h];
-    S.ask = { req: x.req, atts: x.demo ? [{ id: 'demo', ...D.OLDTOWN.att }] : S.ask.atts, over: x.over || {}, retOver: x.retOver, retPlace: x.retPlace || null };
+    S.ask = { req: x.req, atts: x.demo ? [{ id: 'demo', ...D.OLDTOWN.att }] : S.ask.atts, over: cleanOver(x.over), retOver: x.retOver, retPlace: x.retPlace || null };
     closeSheet(); drawAsk();
   };
   sheet('histSheet');
@@ -991,7 +1040,7 @@ function setRunAsk(a, ch) {
     : [...a.atts.filter(x => x.kind === 'img').map(x => x.src), picFor(a.req), 'assets/p-quyuan.jpg', 'assets/p-jiangbian.jpg'];
   $('rP2').src = ims[0]; $('rP1').src = ims[1]; $('rP3').src = ims[2];
   const c = a.cond;
-  $('rSub').textContent = `${c.time || '周六'}${c.with && c.with !== '一个人' ? c.with : ''}${c.pace === '轻松' ? '轻松逛' : c.pace === '紧凑' ? '多逛几处' : '出门走走'}${a.ret ? `，${a.ret} 前到家` : ''}`;
+  $('rSub').textContent = `${c.time ? c.time + ' ' : ''}${c.with && c.with !== '一个人' ? c.with : ''}${c.pace === '轻松' ? '轻松逛' : c.pace === '紧凑' ? '多逛几处' : '出门走走'}${a.ret ? `，${a.ret} 前到家` : ''}`;
   $('rStops').textContent = isOldtown(a) && ch === 'demo' ? '找到 4 个地点' : a.atts.length ? `交了 ${a.atts.length} 篇攻略` : '交给拾途';
   $('rWalkP').hidden = !a.ret; $('rWalkIc').src = 'assets/ic-clock14.svg'; $('rWalk').textContent = a.ret ? `${a.ret} 前到家` : '';
 }
@@ -1002,7 +1051,11 @@ function localOld() {
       headline: i ? '' : s.sub.split(' · ')[0], next_leg: O.stops[i + 1] ? { mode: 'walk', minutes: O.stops[i + 1].leg } : null, _tip: s.tip || null })) }],
       return_point: { name: S.ask.retPlace || '当前位置', estimated: !S.ask.retPlace } } };
 }
-const DAYMAP = { 周六: '2026-12-26 周六', 周日: '2026-12-27 周日', 今天: '2026-12-20 周日', 明天: '2026-12-21 周一' };
+// 没说哪天就按最近的周六估算，并告诉 Claude 这是估算的
+function askDate(a) {
+  const L = SHITU_LOGIC, d = a.date, f = iso => `${iso} ${L.wdOf(iso)}`, s = d?.start || L.nextSat(realToday());
+  return { date: d && d.end !== d.start ? `${f(d.start)} 至 ${f(d.end)}` : f(s), ...(d ? {} : { date_estimated: true, date_note: '用户没说哪天，先按最近的周六估算，在 summary 里说明' }) };
+}
 function srcList(atts) {
   let k = 0, li = 0;
   return atts.map((a, i) => {
@@ -1020,7 +1073,7 @@ function askImages(a) {
 function askPlanPayload(a) {
   const p = basePayload('plan', a.req), c = a.cond;
   p.preferences = { pace: c.pace || '适中', transport: '步行 + 公共交通', budget: c.budget || '未设置', companions: c.with || '未设置' };
-  p.constraints = { date: DAYMAP[c.time] || DAYMAP['周六'], return_by: a.ret || null, return_point: a.retPlace ? { name: a.retPlace, estimated: false } : { name: p.location.name, estimated: true, note: '先按当前位置估算' } };
+  p.constraints = { ...askDate(a), return_by: a.ret || null, return_point: a.retPlace ? { name: a.retPlace, estimated: false } : { name: p.location.name, estimated: true, note: '先按当前位置估算' } };
   p.sources = srcList(a.atts);
   if (a.atts.some(x => x.demo)) p.sources.push({ id: 'demo', kind: 'screenshot_text', text: '（示例截图的文字）老城周六半日：晨光面包老街店北门取号；城市美术馆要提前 1 天预约，周日闭馆；老街书店；最后去江边公园吹风。' });
   p.poi_data = poiFor(D.RECS);
@@ -1052,7 +1105,7 @@ function startOrg(g) {
   runOrg();
 }
 async function runOrg() {
-  const gen = ++ORG.gen; ORG.ctl?.abort(); ORG.ctl = new AbortController(); ORG.running = true; ORG.res = null; ORG.t0 = Date.now();
+  const gen = ++ORG.gen; ORG.ctl?.abort(); ORG.ctl = new AbortController(); ORG.running = true; ORG.res = null; ORG.fail = null; ORG.t0 = Date.now();
   const ch = await AI.channel(); let got = 0;
   clearInterval(ORG.tick);
   ORG.tick = setInterval(() => { const s = (Date.now() - ORG.t0) / 1000; ORG.p = ch === 'demo' ? Math.min(92, s / 2.4 * 92) : Math.min(92, 88 * (1 - Math.exp(-s / 16)) + Math.min(4, got / 600)); drawOrg(); if ($('s-guide').classList.contains('on')) drawGuide(); }, 200);
@@ -1074,8 +1127,7 @@ async function runOrg() {
     if (gen !== ORG.gen) return;
     clearInterval(ORG.tick); ORG.running = false;
     if (e.name === 'AbortError') return;
-    ORG.res = { ...localOrganize(ORG.atts), _err: e.message || String(e) }; drawOrg();
-    toast(`没整理成：${e.message || e}。先给你示例结果`, 4200);
+    ORG.fail = e instanceof SyntaxError || /JSON/.test(e.message || '') ? 'Claude 这次没按约定的格式回答。' : errText(e); drawOrg(); orgSave();
   }
 }
 function orgResume(msg) {
@@ -1091,7 +1143,11 @@ function orgStats(j) {
   const judged = pl.reduce((n, p) => n + (p.facts || []).filter(f => f.label === 'ai_judgment').length, 0) + (j.questions || []).length;
   return { places: pl.length, dup, judged, ask: (j.questions || []).length, ads: pl.filter(p => (p.ad_signals || []).length).length };
 }
+$('oRetry').addEventListener('click', () => runOrg());
+$('oSample').addEventListener('click', () => { ORG.fail = null; ORG.res = { ...localOrganize(ORG.atts), _sample: true }; drawOrg(); });
 function drawOrg() {
+  $('s-org').classList.toggle('failed', !!ORG.fail); $('oFail').hidden = !ORG.fail;
+  if (ORG.fail) { $('s-org').classList.remove('done'); $('oNav').textContent = '整理攻略'; $('oTitle').textContent = '你交的攻略都还在'; $('oSub').textContent = '可以再试一次，也可以稍后从「攻略」继续'; $('oFailD').textContent = ORG.fail; return; }
   const c = orgCounts(), done = !!ORG.res && !c.pend.length, j = ORG.res;
   const stt = j ? orgStats(j) : null;
   const ni = c.atts.filter(a => a.kind === 'img').length, nt = c.atts.filter(a => a.kind === 'text').length;
@@ -1220,7 +1276,7 @@ function drawGuide() {
       <div class="card c2"><img src="assets/p-laocheng.jpg" alt="" style="height:180px"></div>
       <div class="card c3"><img src="assets/p-zhulin.jpg" alt="" style="height:212px"></div>
       <div class="src"><i class="cg cg-src"></i><span><b>小红书 · 7 篇</b><small>粘贴或截图都行</small></span></div>
-      <span class="pin"><img src="assets/ic-pin16-white.svg" width="16" height="16" alt="">14 个地点</span></div>
+      <span class="gpin"><img src="assets/ic-pin16-white.svg" width="16" height="16" alt="">14 个地点</span></div>
     <div class="gempty"><h2>还没有在整理的攻略</h2><p>把小红书攻略交给拾途，它来整理</p>
       <button class="bigbtn" id="gAsk"><img src="assets/ic-ai18-white3.svg" width="18" height="18" alt="">交给拾途</button></div>
     <div class="gflow"><span><img src="assets/ic-link16-b.svg" width="16" height="16" alt="">粘贴攻略</span><img src="assets/ic-right14-g.svg" width="14" height="14" alt=""><span><img src="assets/ic-spark16-b.svg" width="16" height="16" alt="">拾途整理</span><img src="assets/ic-right14-g.svg" width="14" height="14" alt=""><span><img src="assets/ic-map16-b.svg" width="16" height="16" alt="">排成路线</span></div>`;
@@ -1238,7 +1294,7 @@ function gProgress(g) {
   }
   if (g.status === 'organized') return { total, read: total, found: (g.res?.places || []).length, pend: [], pct: 100 };
   const links = (g.atts || []).filter(a => a.kind === 'link' && !a.text && !a.img && !a.skip);
-  return { total, read: g.read ?? total - links.length, found: g.found ?? null, pend: links, pct: Math.round(((g.read ?? 0) / Math.max(1, total)) * 100) };
+  return { total, read: g.read ?? total - links.length, found: g.found ?? null, pend: links, pct: Math.min(g.found == null ? 50 : 90, Math.round(((g.read ?? 0) / Math.max(1, total)) * 100)) };
 }
 function coverHtml(g) {
   const P = gProgress(g), ims = guideImgs(g), org = g.status === 'organized';
@@ -1510,14 +1566,14 @@ $('rToRoute').addEventListener('click', () => { const g = curG(); if (g.tripId &
 function guidePlanned(id) {
   const g = guideById(id); if (!g || !S.trip) return;
   S.trip.guideId = id; g.tripId = S.trip.id; g.status = 'planned'; saveGuides();
-  S.trips = [{ ...S.trip, savedAt: Date.now() }, ...S.trips.filter(x => x.id !== S.trip.id)].slice(0, 20); store.set('trips', S.trips);
+  S.trips = [{ ...S.trip, savedAt: Date.now() }, ...S.trips.filter(x => x.id !== S.trip.id)].slice(0, 50); store.set('trips', S.trips);
 }
 function planGuide(g) {
   const rec = g.res.places.filter(p => grpOf(p) === 'recommended');
   if (!rec.length) { toast('建议去里没有地点，先加回来几个'); return; }
   S.answers = [...(g.answers || [])];
   const ask = { req: `按整理好的「${g.title}」排路线：只排建议去的 ${rec.length} 个地点（${rec.map(p => p.name).join('、')}），周末两天，节奏适中。`,
-    atts: g.atts || [], cond: { time: '周六', pace: '适中' }, ret: null, retPlace: null, guideId: g.id };
+    atts: g.atts || [], cond: { pace: '适中' }, ret: null, retPlace: null, guideId: g.id };
   generate({ ask });
 }
 /* ================= 814：H-2 行程 Tab + B-1 全程总览 / B-1b 改天数 / B-1c / B-1d / B-5b 当天 ================= */
@@ -1545,7 +1601,8 @@ const imgTag = (src, cls = '') => `<img${cls ? ` class="${cls}"` : ''} src="${es
 function tripCover(T) { const ds = tDays(T); return T.json._cover || ds[0]?.cover || recById(T.recId)?.img || ds[0]?.stops[0]?.img || 'assets/p-laocheng.jpg'; }
 function saveTrip(T) {
   if (T.past) return;
-  S.trips = [{ ...T, savedAt: Date.now() }, ...S.trips.filter(x => x.id !== T.id)].slice(0, 20); store.set('trips', S.trips);
+  const { _raw, ...json } = T.json;  // 原始回答很长，只留在 lastRaw
+  S.trips = [{ ...T, json, savedAt: Date.now() }, ...S.trips.filter(x => x.id !== T.id)].slice(0, 50); store.set('trips', S.trips);
 }
 
 /* ----- H-2 ----- */
@@ -1612,7 +1669,7 @@ function drawPlan() {
   const judg = judgOf(T);
   $('pJudge').hidden = !judg.length; $('pJudgeT').textContent = `${judg.length} 处 AI 判断`;
   $('pJudge2').textContent = judg.length ? `${judg.length} 处${P.diff ? '按 AI 判断安排' : ' AI 判断'} · 查看 ›` : `${n} 天 ${places} 站`;
-  const kept = T.json._mk === 'kept' && P.tab && /市集仍按/.test(tDays(T)[P.tab - 1]?.line || '');
+  const kept = T.json._mk === 'kept' && P.tab && /已撤销调序/.test(tDays(T)[P.tab - 1]?.line || '');
   $('pGo').innerHTML = kept ? '<img src="assets/ic-ai18-white4.svg" width="18" height="18" alt="">调整市集' : '<img src="assets/ic-flag18-white.svg" width="18" height="18" alt="">就这样走';
   $('pGo').dataset.mk = kept ? '1' : '';
   $('pDiff').hidden = !P.diff;
@@ -1634,7 +1691,7 @@ function drawPlan() {
       const sub = [`${st.length} 站`, tail ? `${a}–${b}` : `${a} 出发`, tail || `${b} 结束`].join(' · ');
       return `<button class="dcard" data-pt="${i + 1}">${imgTag(d.cover || st[0]?.img || tripCover(T), 'cv')}<span class="tx"><b>D${i + 1} ${esc(d.weekday)}${d.area ? ` · ${esc(d.area)}` : ''}</b><small>${esc(sub)}</small>
         <span class="th">${st.slice(0, 4).map(s => imgTag(s.img)).join('')}</span></span><span class="gt"><img src="assets/ic-right16-action.svg" width="16" height="16" alt=""></span></button>`;
-    }).join('<i class="dsep"></i>');
+    }).join('<i class="dsep"></i>') + (T.json.unplaced || []).filter(u => u._stop).map(u => `<div class="note"><b>没排进去：${esc(u.name)}</b>${esc(u.reason)}。加一天就能放回来。</div>`).join('');
   } else drawPlanDay(ds[P.tab - 1], P.tab);
   const A = T.json._auto, showAuto = A && !P.banner && P.tab === 0;
   $('pAuto').hidden = !showAuto;
@@ -1753,7 +1810,9 @@ async function rearrange(n) {
     let j;
     if (T.json._judg && n === 3) j = structuredClone(D.OLDNORTH_3);
     else if (T.json._judg && n === 2) j = structuredClone(D.OLDNORTH_TRIP);
-    else j = splitDays(T.json, n);
+    else { const o = SHITU_LOGIC.splitDays(T.json, n); j = o.json;
+      const got = j.trip.days.length, g = o.gone;
+      j._banner = (got < n ? `地点只够排 ${got} 天` : `已按 ${n} 天重排`) + (g.length ? `，${g.map(x => x.name).join('、')}放不下，移到可选` : `，每天 ${j.trip.days.map(d => d.stops.length).join(' / ')} 站`); }
     j._suggest = sug; T.json = j;
     S.plan = { tab: 0, banner: { text: j._banner || `已按 ${n} 天重排，每天 ${tDays(T).map(d => d.stops.length).join(' / ')} 站`, prev } };
     saveTrip(T); drawPlan(); $('s-plan').scrollTop = 0; return;
@@ -1761,17 +1820,6 @@ async function rearrange(n) {
   const end = addDays(ds[0]?.date || '2026-12-26', n - 1);
   const j = await edit(`把行程改成 ${n} 天（${mmdd(ds[0]?.date)}–${mmdd(end)}），重新分天。天数变少时放不下的地点放进 unplaced；只在 diff 里列出变化。`);
   if (j && !j.rejected) { T.json._suggest = sug; S.plan = { tab: 0, banner: { text: (j.diff?.[0]?.text) || j.summary || `已按 ${n} 天重排`, prev } }; saveTrip(T); drawPlan(); }
-}
-// 没连上 Claude 时的分天：按顺序平均分，时间沿用原来的
-function splitDays(json, n) {
-  const j = structuredClone(json), all = (j.trip.days || []).flatMap(d => d.stops.map(s => ({ s, d }))), start = j.trip.days[0]?.date || '2026-12-26';
-  const per = Math.ceil(all.length / n), days = [];
-  for (let i = 0; i < n; i++) {
-    const part = all.slice(i * per, (i + 1) * per); if (!part.length) break;
-    const date = addDays(start, i);
-    days.push({ date, weekday: wdOf(date), area: part[0].d.area, _cover: part[0].s.img || part[0].d._cover, stops: part.map((x, k) => ({ ...x.s, next_leg: k < part.length - 1 ? x.s.next_leg : null })) });
-  }
-  delete j._auto; delete j._banner; j.trip.days = days; return j;
 }
 $('pBusyStop').addEventListener('click', () => editCtl?.abort());
 
@@ -1785,25 +1833,36 @@ const clearMarks = j => j.trip.days.forEach(d => d.stops.forEach(s => { delete s
 function planBusy(text, ms = 800) { $('pBusyText').textContent = text; $('pBusy').hidden = false; return new Promise(r => setTimeout(() => { $('pBusy').hidden = true; r(); }, ms)); }
 function commitPlan(P) { saveTrip(S.trip); S.plan = { tab: S.plan.tab, ...P }; drawPlan(); }
 
-// B-3：市集提前到 16:30（示例里点市集演示；真实流程由拾途发现收摊变化后主动调整）
-function adjustMarket(k) {
-  const T = S.trip, prev = structuredClone(T.json), d = rawDay(k), m = findStop(d, /河畔市集/), p = findStop(d, /江边公园/);
-  if (!m || !p) return;
-  clearMarks(T.json); delete d._line; delete d._lineTail;
-  Object.assign(m, { arrive: '16:30', leave: '17:00', stay_min: 30, _was: '17:30', _hl: true, _sub: '停 30 分 · 17:00 收摊', _tip: { k: 'ai_judgment', l: 'AI 判断', t: '比原计划早 1 小时' } }); delete m._warn;
+// B-3：市集提前到 16:30。调整记在行程里（_mk、_mkPrev），行程页和通知用的是同一条，撤销也是同一个
+const mkSig = j => { const d = j.trip.days.find(x => x.stops.some(s => /河畔市集/.test(s.name))); return d ? d.date + d.stops.map(s => s.name + s.arrive + s.leave).join() : ''; };
+const mkDay = j => j.trip.days.findIndex(d => d.stops.some(s => /河畔市集/.test(s.name)) && d.stops.some(s => /江边公园/.test(s.name))) + 1;
+function mkApply(T) {
+  const k = mkDay(T.json); if (!k) return 0;
+  const prev = structuredClone(T.json), d = T.json.trip.days[k - 1], m = findStop(d, /河畔市集/), p = findStop(d, /江边公园/); delete prev._mkPrev;
+  clearMarks(T.json); delete d._line; delete d._lineTail; [m, p].forEach(x => { delete x._warn; delete x._tip0; delete x._hours; });
+  Object.assign(m, { arrive: '16:30', leave: '17:00', stay_min: 30, _was: '17:30', _hl: true, _sub: '停 30 分 · 17:00 收摊', _tip: { k: 'ai_judgment', l: 'AI 判断', t: '比原计划早 1 小时' } });
   Object.assign(p, { arrive: '17:20', leave: '18:05', stay_min: 45, _was: '16:25', _hl: true, _sub: '停 45 分 · 18:05 结束' });
-  d.stops = [...d.stops.filter(s => s !== m && s !== p), m, p];
-  T.json._mk = 'adj';
-  commitPlan({ tab: k, dayBan: { day: k, prev, text: '市集提前至 16:30，14:00 的美术馆预约不变。' } });
+  d.stops = [...d.stops.filter(s => s !== m && s !== p), m, p]; m.next_leg = { mode: 'walk', minutes: 20 }; delete p.next_leg;
+  Object.assign(T.json, { _mk: 'adj', _mkPrev: prev }); T.json._mkSig = mkSig(T.json);
+  return k;
+}
+function adjustMarket() {
+  const T = S.trip, k = mkApply(T); if (!k) return;
+  commitPlan({ tab: k, dayBan: { day: k, text: '市集提前至 16:30，14:00 的美术馆预约不变。' } });
   $('s-plan').scrollTop = 0; toast('市集今天 17:00 收摊，拾途已把它提前');
 }
-// B-3b：撤销调序，保留冲突，市集按用户选的 17:00 标出来
+// B-3b：撤销调序，保留冲突，市集按 17:00 收摊标出来
+function mkUndo(T) {
+  if (T.json._mk !== 'adj' || !T.json._mkPrev) return 0;
+  T.json = T.json._mkPrev; const k = mkDay(T.json), d = T.json.trip.days[k - 1], m = findStop(d, /河畔市集/);
+  Object.assign(m, { _warn: true, _sub: '原顺序已恢复，可能赶不上', _tip: { k: 'to_verify', l: '赶不上', t: '17:00 收摊 · 晚到 30 分' } }); delete m._hl; delete m._was; delete m._hours;
+  d._line = '已撤销调序 · 市集今天 17:00 收摊'; T.json._mk = 'kept';
+  return k;
+}
 function undoMarket() {
-  const T = S.trip, k = S.plan.dayBan.day; T.json = S.plan.dayBan.prev;
-  const d = rawDay(k), m = findStop(d, /河畔市集/);
-  if (m) { Object.assign(m, { _warn: true, _sub: '原顺序已恢复，可能赶不上', _tip: { k: 'user_choice', l: '你选的', t: '17:00 收摊 · 晚到 30 分' } }); delete m._hl; delete m._was; }
-  d._line = '已撤销调序 · 市集仍按 17:00 收摊'; T.json._mk = 'kept';
-  commitPlan({ tab: k }); toast('已恢复，市集可能赶不上收摊');
+  // 调整之后又改过别的，整份退回会丢掉后来的修改，所以不退
+  if (S.trip.json._mkSig !== mkSig(S.trip.json)) { toast('后来又改过这一天，不能只撤销这一步'); return; }
+  const k = mkUndo(S.trip); if (!k) return; commitPlan({ tab: k }); toast('已恢复，市集可能赶不上收摊');
 }
 
 // B-7：站点详情
@@ -1818,6 +1877,7 @@ function openStop(k, i) {
   if (I) $('stInfo').innerHTML = `<div><small>开放</small><b>${esc(I.open)}</b></div><div><small>闭馆</small><b class="bl">${esc(I.closed)}</b></div><div><small>票价</small><b>${esc(I.price)}</b></div>`;
   $('stNote').hidden = !I?.note; if (I?.note) $('stNote').querySelector('span').textContent = I.note;
   $('stBook').hidden = !(s.tip?.k === 'needs_you' || I?.chip);
+  stAt.base = structuredClone(T.json.trip.days[k - 1]); $('stWarn').hidden = true;
   drawStay(raw);
   const days = tDays(T).length, other = k === 1 ? 2 : 1;
   $('stMove').hidden = days < 2;
@@ -1825,17 +1885,21 @@ function openStop(k, i) {
   sheet('stSheet');
 }
 function drawStay(raw) { $('stStay').textContent = `${raw.stay_min || 60} 分钟`; $('stMinus').disabled = (raw.stay_min || 60) <= 15; $('stPlus').disabled = (raw.stay_min || 60) >= 240; }
-// 停留 ± 15 分：后面的站顺延
+// 停留 ± 15 分：按打开时的样子重算这一天，赶不上收摊或预约当场说
 function changeStay(delta) {
-  const { k, i } = stAt, d = rawDay(k), s = d.stops[i], v = Math.max(15, Math.min(240, (s.stay_min || 60) + delta)), dd = v - (s.stay_min || 60);
-  if (!dd) return;
-  s.stay_min = v; s.leave = tstr(tmin(s.arrive) + v);
-  if (s._sub) s._sub = s._sub.replace(/停 \d+ 分/, `停 ${v} 分`);
-  d.stops.slice(i + 1).forEach(x => { x.arrive = tstr(tmin(x.arrive) + dd); x.leave = tstr(tmin(x.leave) + dd); if (x._sub) x._sub = x._sub.replace(/(\d+:\d+) 结束/, (_, t) => `${tstr(tmin(t) + dd)} 结束`); });
-  delete d._lineTail;
-  saveTrip(S.trip); drawPlan(); drawStay(s);
-  toast(d.stops[i + 1] ? `后面的站${dd > 0 ? '顺延' : '提前'} ${Math.abs(dd)} 分钟` : `停留改成 ${v} 分钟`, 1800);
+  const { k, i, base } = stAt, cur = rawDay(k).stops[i].stay_min || 60, v = Math.max(15, Math.min(240, cur + delta));
+  if (v === cur) return;
+  const R = SHITU_LOGIC.restay(base, i, v); S.trip.json.trip.days[k - 1] = R.day;
+  saveTrip(S.trip); drawPlan(); drawStay(R.day.stops[i]);
+  const b = R.bad.find(x => x.i === i) || R.bad[0]; stAt.bad = b || null; $('stWarn').hidden = !b;
+  if (b) { $('stWarnT').textContent = `${b.i === i ? '' : `会影响${shortName(b.name)}：`}${b.why}`; $('stWarnB').textContent = b.i === i ? '改回去' : `${shortName(b.name)}移到可选`; }
+  else if (R.moved) toast(`后面 ${R.moved} 站的时间已跟着改`, 1800);
 }
+$('stWarnB').addEventListener('click', () => {
+  const { k, i, base, bad } = stAt; if (!bad) return;
+  if (bad.i === i) { S.trip.json.trip.days[k - 1] = structuredClone(base); saveTrip(S.trip); drawPlan(); drawStay(base.stops[i]); $('stWarn').hidden = true; return; }
+  closeSheet(); removeStop(k, bad.i, '可选');
+});
 $('stMinus').addEventListener('click', () => changeStay(-15));
 $('stPlus').addEventListener('click', () => changeStay(15));
 $('stBook').addEventListener('click', () => { closeSheet(); toast('真机会打开预约页，约好回来这里标成「已预约」', 3200); });
@@ -1849,7 +1913,8 @@ $('stMove').addEventListener('click', async () => {
   if (last) last.next_leg = { mode: 'walk', minutes: 20 };
   t.stops.push(Object.assign(s, { arrive: tstr(ar), leave: tstr(ar + st), _hl: true, _sub: `从 D${k} 移来 · ${tstr(ar + st)} 结束` })); delete s.next_leg;
   delete d._lineTail; delete t._lineTail; delete d._walk; delete t._walk;
-  S.plan.tab = to; commitPlan({ tab: to, diff: { said: `把${s.name}挪到 D${to}`, head: '已改好，涉及 2 天', rows: [{ l: `D${to} 新增 · ${s.name}`, to: `${tstr(ar)} 到` }], prev } });
+  const bad = SHITU_LOGIC.markDay(t).find(x => t.stops[x.i] === s);
+  S.plan.tab = to; commitPlan({ tab: to, diff: { said: `把${s.name}挪到 D${to}`, head: '已改好，涉及 2 天', rows: [{ l: `D${to} 新增 · ${s.name}`, to: `${tstr(ar)} 到` }, ...(bad ? [{ l: '要留意', to: bad.why }] : [])], prev } });
 });
 
 // 删掉一站（B-7b）/ 移到可选：后面的站自动提前，可撤销
@@ -1864,7 +1929,9 @@ function removeStop(k, i, verb) {
     Object.assign(m, { arrive: '15:10', leave: '15:40', _was: '17:30', _hl: true, _sub: '步行 6 分钟到 · 停 30 分', _tip: { k: 'ai_judgment', l: 'AI 判断', t: '15:40 离开 · 19:00 收摊' } }); delete m._warn; delete T.json._mk;
   } else {
     const prevStop = d.stops[i - 1], next = d.stops[i];
-    if (prevStop && next) { const gap = tmin(next.arrive) - (tmin(prevStop.leave) + ((prevStop.next_leg?.minutes) || 15)); if (gap > 0) d.stops.slice(i).forEach(x => { x._was = x.arrive; x._hl = true; x.arrive = tstr(tmin(x.arrive) - gap); x.leave = tstr(tmin(x.leave) - gap); }); }
+    if (prevStop && next) { const gap = tmin(next.arrive) - (tmin(prevStop.leave) + ((prevStop.next_leg?.minutes) || 15)); if (gap > 0) { const rest = d.stops.slice(i), cut = rest.findIndex(x => { const h = SHITU_LOGIC.hours(x); return h.slot != null || (h.open != null && tmin(x.arrive) - gap < h.open); });  // 有预约或还没开门的站不提前
+      rest.slice(0, cut < 0 ? rest.length : cut).forEach(x => { x._was = x.arrive; x._hl = true; x.arrive = tstr(tmin(x.arrive) - gap); x.leave = tstr(tmin(x.leave) - gap); if (x._sub) x._sub = x._sub.replace(/\d+:\d+ 结束/, `${x.leave} 结束`); }); }
+      SHITU_LOGIC.markDay(d); }
     else if (!prevStop && next) { /* 删的是第一站：后面时间不动 */ }
   }
   if (!d.stops.length) T.json.trip.days.splice(k - 1, 1);
@@ -2065,10 +2132,13 @@ const B9 = {  // 稿子 B-9 的地图（362 × 486，显示区域 352 高）
 function openLive(T) {
   S.trip = structuredClone(T);
   const k = (T.json._doneDays || 0) + 1, demo = isDemo() && k === 1 && rawDay(1)?.stops.map(s => s.name).join('|') === B9.names.join('|');
-  S.live = { k, i: demo ? 1 : 0, stayed: demo ? 40 : 0, adj: demo, done: false };
+  const at = T.json._live?.k === k ? T.json._live : null, n = tDays(S.trip)[k - 1]?.stops.length || 1;
+  S.live = at ? { k, i: Math.min(at.i, n - 1), stayed: at.stayed || 0, adj: !!at.adj, done: false } : { k, i: demo ? 1 : 0, stayed: demo ? 40 : 0, adj: demo, done: false };
   drawLive(); stack = ['s-home', 's-mytrips', 's-pre', 's-live']; render('s-live'); $('s-live').scrollTop = 0;
   if (S.geoOff) setTimeout(openGeo, 500);
 }
+// 走到第几站跟着行程存，离开再回来接着走
+function saveLive() { const { k, i, stayed, adj } = S.live; S.trip.json._live = { k, i, stayed, adj }; saveTrip(S.trip); }
 function drawLive() {
   const L = S.live, d = tDays(S.trip)[L.k - 1], st = d.stops, s = st[L.i], nx = st[L.i + 1];
   $('lvHead').innerHTML = L.done ? `<img src="assets/ic-check16-green2.svg" width="16" height="16" alt="">已走完 · D${L.k} ${esc(d.weekday)} · 共 ${st.length} 站`
@@ -2088,7 +2158,7 @@ function drawLiveMap(st) {
     const n = st.length, pts = st.map((_, i) => [n === 1 ? 181 : 50 + i * (262 / Math.max(1, n - 1)), 90 + (i % 2) * 120 + i * 20]);
     let p = ''; if (n > 1) { p = `M${pts[0][0]},${pts[0][1]}`; for (let i = 1; i < n; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], m = (y0 + y1) / 2; p += ` C${x0},${m} ${x1},${m} ${x1},${y1}`; } }
     el.innerHTML = `<div class="lvin" style="top:0;height:352px"><img class="mb" src="assets/map-base.svg" alt=""><svg viewBox="0 0 362 352"><path d="${p}" fill="none" stroke="${L.done ? '#12B76A' : '#2F6BFF'}" stroke-width="4" stroke-linecap="round"/></svg>`
-      + st.map((s, i) => `<span class="lab" style="left:${Math.max(6, pts[i][0] - 30)}px;top:${pts[i][1] - 40}px">${esc(s.name.slice(0, 6))}</span><span class="pin${L.done || i < L.i ? ' ok' : ''}" style="left:${pts[i][0] - 10}px;top:${pts[i][1] - 10}px">${i + 1}</span>`).join('') + '</div>';
+      + st.map((s, i) => `<span class="lab" style="left:${Math.max(6, pts[i][0] - 30)}px;top:${pts[i][1] - 40}px">${esc(s.name.slice(0, 6))}</span><span class="lpin${L.done || i < L.i ? ' ok' : ''}" style="left:${pts[i][0] - 10}px;top:${pts[i][1] - 10}px">${i + 1}</span>`).join('') + '</div>';
     return;
   }
   const done = i => L.done || i < L.i, green = L.done;
@@ -2097,7 +2167,7 @@ function drawLiveMap(st) {
   if (!L.done && L.i === 1) h += `<span class="ar" style="left:125.53px;top:231.79px;width:17.28px;height:17.28px"><img src="assets/ic-arr-a.svg" style="transform:rotate(13deg)" alt=""></span><span class="ar" style="left:157.51px;top:244.86px;width:18.155px;height:18.155px"><img src="assets/ic-arr-b.svg" style="transform:rotate(18deg)" alt=""></span>`
     + `<span class="walk" style="left:147.68px;top:210.72px">${MODE[st[1].leg?.mode] || '步行'} ${st[1].leg?.minutes || 12} 分钟</span>`
     + `<img class="rng" src="assets/loc-range.svg" style="left:67.99px;top:189.55px" alt=""><span class="dot" style="left:80.14px;top:201.71px"><img src="assets/loc-dot.svg" alt=""></span><span class="snd" style="left:80.56px;top:202.13px"><img src="assets/ic-send-loc.svg" alt=""></span>`;
-  h += st.map((s, i) => `<span class="lab" style="left:${B9.lab[i][0]}px;top:${B9.lab[i][1]}px">${esc(s.name)}</span><span class="pin${green ? ' g' : ''}" style="left:${B9.pin[i][0]}px;top:${B9.pin[i][1]}px">${i + 1}</span>`
+  h += st.map((s, i) => `<span class="lab" style="left:${B9.lab[i][0]}px;top:${B9.lab[i][1]}px">${esc(s.name)}</span><span class="lpin${green ? ' g' : ''}" style="left:${B9.pin[i][0]}px;top:${B9.pin[i][1]}px">${i + 1}</span>`
     + (done(i) ? `<span class="chk" style="left:${B9.chk[i][0]}px;top:${B9.chk[i][1]}px"><img src="assets/ic-check-mini.svg" alt=""></span>` : '')).join('');
   el.innerHTML = h + '</div>';
 }
@@ -2105,11 +2175,11 @@ $('lvBack').addEventListener('click', () => { closeSheet(); openPre(S.trip.id ? 
 $('lvAll').addEventListener('click', () => { closeSheet(); const k = S.live.k; openTripView(S.trip); S.plan.tab = k; drawPlan(); });
 $('lvGo').addEventListener('click', () => {
   const L = S.live, st = tDays(S.trip)[L.k - 1].stops;
-  if (L.i < st.length - 1) { L.i++; L.stayed = 0; L.adj = false; drawLive(); toast(`真机会打开地图导航；到了${st[L.i].name}自动打勾`, 2600); return; }
+  if (L.i < st.length - 1) { L.i++; L.stayed = 0; L.adj = false; saveLive(); drawLive(); toast(`真机会打开地图导航；到了${st[L.i].name}自动打勾`, 2600); return; }
   L.done = true; drawLive(); openDayEnd();
 });
 $('s-live').addEventListener('click', e => {
-  if (e.target.closest('#lvAdjUndo')) { S.live.adj = false; toast('已撤销，公园停留回到 45 分，后面的站顺延 10 分钟'); const k = S.live.k; openTripView(S.trip); S.plan.tab = k; drawPlan(); return; }
+  if (e.target.closest('#lvAdjUndo')) { S.live.adj = false; saveLive(); toast('已撤销，公园停留回到 45 分，后面的站顺延 10 分钟'); const k = S.live.k; openTripView(S.trip); S.plan.tab = k; drawPlan(); return; }
   if (e.target.closest('#lvWalk')) { toast('真机会打开步行导航'); return; }
   if (e.target.closest('.lvnow')) { const L = S.live; S.plan = { tab: L.k }; openStop(L.k, L.i); }
 });
@@ -2125,7 +2195,7 @@ function openGeo() {
 // B-9b 当天走完
 function openDayEnd() {
   const T = S.trip, L = S.live, ds = tDays(T), d = ds[L.k - 1], nd = ds[L.k];
-  T.json._doneDays = L.k; saveTrip(T);
+  T.json._doneDays = L.k; delete T.json._live; saveTrip(T);
   if (!nd) {
     openCf({ t: '这趟走完了', d: `${ds.length} 天 ${nStops(ds)} 站都走完了。\n拾途把沿途照片拼成了游记图。`, cards: '', a: '看行程回顾', b: '回到全程',
       A: () => openReview(S.trip), B: () => openTripView(S.trip) });
@@ -2265,9 +2335,10 @@ function ntItems() {
       desc: `${n} 站${td.length ? ` · 记得提前预约${td[0].s.name}` : ' · 待办都做完了'}` });
   }
   const NT = S.trips.find(t => t.id === 't-oldnorth') || S.trips.find(t => t.json?._judg);
-  if (NT) {
-    const d2 = tDays(NT)[1], stale = qs.get('noti') === 'stale' || !!d2?.stops.some(s => /江边公园/.test(s.name));
-    out.push({ id: 'mk', cat: 'trip ai', day: 'today', T: NT, kind: stale ? 'stale' : st.mk });
+  if (NT && (st.mkSeen || NT.json._mk || qs.get('noti') === 'stale')) {
+    // 通知只照着行程的实际状态说：还是这次调整 / 已撤销 / 后来又改过
+    const J = NT.json, kind = qs.get('noti') === 'stale' ? 'stale' : J._mk === 'kept' ? 'undone' : J._mk === 'adj' && J._mkSig === mkSig(J) ? (st.mkOk ? 'ok' : 'new') : 'stale';
+    out.push({ id: 'mk', cat: 'trip ai', day: 'today', T: NT, kind, moved: !!tDays(NT)[1]?.stops.some(s => /江边公园/.test(s.name)) });
   }
   const g = (S.guides || []).find(g => g.id === 'g-oldnorth') || (S.guides || []).find(g => g.status === 'done');
   if (g) out.push({ id: 'org', cat: 'ai', day: 'today', g });
@@ -2280,10 +2351,10 @@ function ntRender(x) {
   if (x.id === 'mk') {
     const old = x.kind === 'stale';
     const st = old ? '已被替代' : x.kind === 'undone' ? '已撤销 · 市集按原时间排' : x.kind === 'ok' ? 'AI 自动调整 · 已确认' : 'AI 自动调整';
-    const acts = old ? '<button class="ntbtn s" data-na="cur">看当前路线</button>' : x.kind === 'new' ? '<button class="ntbtn w" data-na="undo">撤销</button><button class="ntbtn" data-na="ok">好的</button>' : '';
+    const acts = old || x.kind !== 'new' ? '<button class="ntbtn s" data-na="cur">看当前路线</button>' : x.kind === 'new' ? '<button class="ntbtn w" data-na="undo">撤销</button><button class="ntbtn" data-na="ok">好的</button>' : '';
     return `<div class="ntai${old ? ' old' : ''}" data-nt-id="mk"><div class="row"><span class="ic"><img src="assets/m8-ic-ai18-${old ? 'gray' : 'coral'}.svg" width="18" height="18" alt=""></span>
-      <div class="bd"><div class="tt" style="display:flex;gap:8px"><b style="flex:1;font-size:15px;line-height:22px;font-weight:500">${old ? '这次调整已有更新' : '市集 17:00 收摊，已提前到 16:30'}</b><time style="font-size:12px;line-height:18px;color:var(--sec);margin-top:2px;white-space:nowrap">1 小时前</time></div>
-      <p style="font-size:13px;line-height:20px;color:var(--muted)">${old ? '公园已移到周日，这条旧通知的调整已失效。' : '公园改到 17:20，14:00 的美术馆预约不受影响。'}</p></div></div>
+      <div class="bd"><div class="tt" style="display:flex;gap:8px"><b style="flex:1;font-size:15px;line-height:22px;font-weight:500">${old ? '这次调整已有更新' : x.kind === 'undone' ? '市集 17:00 收摊，按你的意思没提前' : '市集 17:00 收摊，已提前到 16:30'}</b><time style="font-size:12px;line-height:18px;color:var(--sec);margin-top:2px;white-space:nowrap">1 小时前</time></div>
+      <p style="font-size:13px;line-height:20px;color:var(--muted)">${old ? (x.moved ? '公园已移到周日，这条旧通知的调整已失效。' : '这天的安排后来又改过，这条旧通知的调整已失效。') : x.kind === 'undone' ? '市集仍是 17:30 到，可能赶不上收摊。' : '公园改到 17:20，14:00 的美术馆预约不受影响。'}</p></div></div>
       <div class="ft"><span class="st2"><img src="assets/m8-ic-ai15-${old ? 'gray' : 'coral'}.svg" width="15" height="15" alt="">${st}</span><span class="acts">${acts}</span></div></div>`;
   }
   if (x.id === 'org') {
@@ -2306,7 +2377,14 @@ function drawNoti() {
   $('ntList').innerHTML = h || '<p class="ntnone">这里暂时没有通知。</p>';
   $('ntAll').disabled = !all.some(x => x.unread);
 }
-function openNoti() { drawNoti(); show('s-noti'); $('s-noti').scrollTop = 0; }
+// 收摊时间变化是演示数据：第一次打开通知时算「刚发生」，先把行程真的调好，再告诉用户
+function mkArrive() {
+  const st = ntState(), i = S.trips.findIndex(t => t.id === 't-oldnorth'); if (st.mkSeen || i < 0 || qs.get('noti') === 'stale') return;
+  const T = structuredClone(S.trips[i]), names = T.json.trip.days[0]?.stops.map(s => s.name).join('|');
+  if (!T.json._mk) { if (names !== PMAPS.d1.names.join('|') || !mkApply(T)) return; S.trips[i] = T; store.set('trips', S.trips); }
+  st.mkSeen = true; ntSave(st);
+}
+function openNoti() { mkArrive(); drawNoti(); show('s-noti'); $('s-noti').scrollTop = 0; }
 $('bell').addEventListener('click', openNoti);
 $('ntTabs').addEventListener('click', e => { const b = e.target.closest('[data-nt]'); if (!b) return; S.ntTab = b.dataset.nt; drawNoti(); });
 $('ntAll').addEventListener('click', () => { const st = ntState(); st.read = ntItems().map(x => x.id); ntSave(st); drawNoti(); toast('都标为已读了'); });
@@ -2315,9 +2393,9 @@ $('ntList').addEventListener('click', e => {
   const a = b.dataset.na, items = ntItems(), st = ntState();
   const read = id => { if (!st.read.includes(id)) st.read.push(id); ntSave(st); };
   if (a === 'trip') { read('dep'); openPre(items.find(x => x.id === 'dep').T); }
-  else if (a === 'cur') { openTripView(items.find(x => x.id === 'mk').T); }
-  else if (a === 'undo') { st.mk = 'undone'; ntSave(st); drawNoti(); toast('已撤销这次调整，市集按原来的时间排。之后不再自动改，只提醒你', 3200); }
-  else if (a === 'ok') { st.mk = 'ok'; ntSave(st); drawNoti(); toast('好的，就按调整后的走'); }
+  else if (a === 'cur') { const T = items.find(x => x.id === 'mk').T, k = tDays(T).findIndex(d => d.stops.some(s => /河畔市集/.test(s.name))) + 1; openTripView(T); S.plan.tab = k; drawPlan(); }
+  else if (a === 'undo') { openTripView(items.find(x => x.id === 'mk').T); undoMarket(); }
+  else if (a === 'ok') { st.mkOk = true; ntSave(st); drawNoti(); toast('好的，就按调整后的走'); }
   else if (a === 'org') { const g = items.find(x => x.id === 'org').g; stack = ['s-home', 's-noti']; openRes(g); }
   else if (a === 'rec') { read('rec'); openDetail(items.find(x => x.id === 'rec').r); }
 });
@@ -2403,6 +2481,13 @@ async function saveFile({ filename, data }) {
     const dl = await window.claude.use('downloads');
     if (!dl) throw { code: 'unavailable' };
     try { await dl.save({ filename, data }); return 'saved'; } catch (e) { if (e?.code === 'declined') return 'declined'; throw e; }
+  }
+  // 从主屏幕打开时没有浏览器的下载栏，改用系统分享面板（可存到相册、文件或日历）
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+    const files = [new File([data], filename, { type: data.type })];
+    if (navigator.canShare?.({ files })) {
+      try { await navigator.share({ files }); return 'saved'; } catch (e) { if (e?.name === 'AbortError') return 'declined'; }
+    }
   }
   const u = URL.createObjectURL(data), a = document.createElement('a');
   a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
@@ -2562,17 +2647,28 @@ AI.channel();
    首次进首页弹一次；之后从首次进入的时间算，每满 12 小时一个周期，每个周期进首页最多弹一次。
    「立即领取」→ 交给拾途；× 关闭。?promo=1 强制弹，?promo=off 不弹。 */
 var PROMO_GAP = 12 * 3600 * 1000, PROMO_VER = '20261223-2';
+/* 次数限制只在公开网址（github.io）生效；测试版（Artifact、本地）每次打开都弹一次，切回首页不重复弹 */
+var PROMO_LIMIT = /\.github\.io$/.test(location.hostname), promoOpen = false;
 function promoDue() {
   const q = new URLSearchParams(location.search).get('promo');
   if (q === 'off') return false;
   // 改 PROMO_VER 就是让所有用户重新弹一次（12 小时周期从这次重新算），不动别的本地数据
   if (store.get('promoVer', '') !== PROMO_VER) { store.set('promoVer', PROMO_VER); store.set('promoFirst', 0); store.set('promoPeriod', -1); }
+  if (!PROMO_LIMIT) return promoOpen ? false : (promoOpen = true);
   const now = Date.now(); let first = store.get('promoFirst', 0);
   if (!first) { first = now; store.set('promoFirst', first); }
   const period = Math.floor((now - first) / PROMO_GAP);
   if (q === '1') return true;
   if (store.get('promoPeriod', -1) >= period) return false;
   store.set('promoPeriod', period); return true;
+}
+// 免费次数要等代理接通才有；没接通就只说能做到的：看一条示例
+const promoFree = AI.hasProxy;
+if (!promoFree) { $('promo').classList.add('nofree'); $('pmSub').textContent = '不用注册，几秒看完'; $('pmTitle').textContent = '看看拾途怎么排'; $('promoGo').textContent = '立即查看'; }
+else $('promo').setAttribute('aria-label', '新人福利');
+function promoDemo() {
+  const O = D.OLDTOWN, st = parseReq(O.req);
+  runGenerate({ sample: true, ask: { req: O.req, atts: [{ id: 'demo', ...O.att }], cond: { ...st, time: '周六' }, date: null, ret: st.ret, retPlace: null, demoOnly: true } });
 }
 function promoFit() { const box = $('app').getBoundingClientRect(); $('promo').style.setProperty('--pmk', Math.min(1, (box.width - 12) / 375, (box.height - 40) / 520)); }
 var promoT = 0;
@@ -2586,6 +2682,6 @@ function maybePromo() {
 }
 function closePromo(then) { const p = $('promo'); p.classList.remove('on'); setTimeout(() => { p.hidden = true; then?.(); }, 250); }
 $('promoX').addEventListener('click', () => closePromo());
-$('promoGo').addEventListener('click', () => closePromo(openAsk));
+$('promoGo').addEventListener('click', () => closePromo(promoFree ? openAsk : promoDemo));
 if ($('s-home').classList.contains('on')) maybePromo();
 })();
