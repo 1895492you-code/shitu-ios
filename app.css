@@ -57,6 +57,13 @@ img{display:block}
 .hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hero-live{opacity:0;pointer-events:none}
 .hero-live.live{opacity:1;transition:opacity .5s}
+.hero-slide{opacity:0;pointer-events:none}
+.herodots{position:absolute;z-index:1;right:20px;bottom:40px;display:flex}
+.herodots[hidden]{display:none}
+.herodots button{display:grid;place-items:center;height:28px;padding:0 3px}
+.herodots button::before{content:"";width:6px;height:6px;border-radius:3px;background:#ffffffb3;box-shadow:0 0 4px #10182866;transition:width .25s ease-out,background .25s}
+.herodots button.on::before{width:18px;background:#fff}
+@media (prefers-reduced-motion:reduce){.herodots button::before{transition:none}}
 #s-home .nav .loc{position:absolute;left:20px;top:10px;display:flex;align-items:center;gap:5px;padding-right:7px;font-size:15px;line-height:22px;font-weight:500}
 .vsep{position:absolute;left:166px;top:14px;width:1px;height:16px;background:var(--ink);opacity:.21}
 .weather{position:absolute;left:179px;top:11px;display:flex;align-items:center;gap:6px;font-size:14px;line-height:22px}

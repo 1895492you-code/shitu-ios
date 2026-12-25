@@ -42,7 +42,11 @@ if (navigator.standalone === true) (function () {
 <section class="scr on" id="s-home" data-tab="home">
   <div class="hero">
     <img class="hero-img" src="assets/hero-xihu.jpg" alt="">
-    <canvas class="hero-img hero-live" id="heroLive" width="1024" height="1024" aria-hidden="true"></canvas>
+    <img class="hero-img hero-slide" alt="">
+    <img class="hero-img hero-slide" alt="">
+    <img class="hero-img hero-slide" alt="">
+    <canvas class="hero-img hero-live" id="heroLive" width="1200" height="1200" aria-hidden="true"></canvas>
+    <div class="herodots" id="heroDots" role="group" aria-label="切换背景图" hidden></div>
     <header class="nav">
       <button class="loc" id="homeLoc" aria-label="切换位置">
         <img src="assets/ic-pin16.svg" width="16" height="16" alt="">
@@ -825,6 +829,7 @@ if (navigator.standalone === true) (function () {
 <script src="logic.js"></script>
 <script src="app.js"></script>
 <script src="hero-live-img.js"></script>
+<script src="hero-slides-img.js"></script>
 <script src="hero-live.js"></script>
 <script src="pwa.js"></script>
 </body>

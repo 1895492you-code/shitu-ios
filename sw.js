@@ -9,7 +9,7 @@
  */
 const V = 'v1', CODE = 'shitu-code-' + V, ASSET = 'shitu-asset-' + V, PHOTO = 'shitu-photo-' + V;
 const ROOT = new URL('./', self.location).href;
-const CORE = ['./', 'app.css', 'skill.js', 'data.js', 'config.js', 'ai.js', 'recs/recs.js', 'recs-db.js', 'weather.js', 'loc.js', 'logic.js', 'app.js', 'hero-live-img.js', 'hero-live.js', 'pwa.js', 'manifest.webmanifest'];
+const CORE = ['./', 'app.css', 'skill.js', 'data.js', 'config.js', 'ai.js', 'recs/recs.js', 'recs-db.js', 'weather.js', 'loc.js', 'logic.js', 'app.js', 'hero-live-img.js', 'hero-slides-img.js', 'hero-live.js', 'pwa.js', 'manifest.webmanifest'];
 const WAIT = 4000;
 const offline = new Set(); // 这些页面是从缓存打开的，它们的 JS/CSS 也直接用缓存，避免新旧混用
 
